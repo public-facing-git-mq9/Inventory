@@ -13,16 +13,19 @@ interface BehavioralAnalysis {
   reason: string;
 }
 
+const BASELINE_ID = '00000000-0000-0000-0000-000000000000';
+const UPDATE_THRESHOLD = 30; // Update baseline every 30 new metrics
+
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response(null, { headers: corsHeaders });
   }
 
   try {
-    const { email, sessionId } = await req.json();
+    const { sessionId } = await req.json();
 
-    if (!email || !sessionId) {
-      return new Response(JSON.stringify({ error: 'Email and sessionId required' }), {
+    if (!sessionId) {
+      return new Response(JSON.stringify({ error: 'sessionId required' }), {
         status: 400,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
@@ -33,60 +36,82 @@ serve(async (req) => {
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
     );
 
-    // Hash email to look up user
-    const encoder = new TextEncoder();
-    const emailData = encoder.encode(email);
-    const hashBuffer = await crypto.subtle.digest('SHA-256', emailData);
-    const hashArray = Array.from(new Uint8Array(hashBuffer));
-    const emailHash = hashArray.map((b) => b.toString(16).padStart(2, '0')).join('');
-
-    // Get user profile to find user_id
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('id')
-      .eq('email_hash', emailHash)
+    // Get current baseline behavior (aggregate of all users)
+    const { data: baseline } = await supabase
+      .from('baseline_behavior')
+      .select('*')
+      .eq('id', BASELINE_ID)
       .single();
 
-    if (!profile) {
+    if (!baseline) {
       return new Response(JSON.stringify({
         isLegitimate: true,
         riskScore: 0,
         confidence: 0,
-        reason: 'New user - no behavioral data',
+        reason: 'No baseline data yet',
       }), {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
     }
 
-    // Get all focus metrics for this user (using RLS bypass with service role)
-    const { data: allMetrics } = await supabase
+    // Check if we need to update baseline (every 30 new metrics)
+    const { count: currentMetricCount } = await supabase
       .from('focus_metrics')
-      .select('focus_duration_ms, "1", "2", timestamp')
-      .order('timestamp', { ascending: false })
-      .limit(1000);
+      .select('*', { count: 'exact', head: true });
 
-    if (!allMetrics || allMetrics.length < 100) {
+    const newMetricsCount = (currentMetricCount || 0) - baseline.last_metric_count;
+
+    if (newMetricsCount >= UPDATE_THRESHOLD) {
+      console.log(`Updating baseline: ${newMetricsCount} new metrics since last update`);
+      
+      // Recalculate baseline from ALL focus metrics
+      const { data: allMetrics } = await supabase
+        .from('focus_metrics')
+        .select('focus_duration_ms, "1", "2"');
+
+      if (allMetrics && allMetrics.length >= 100) {
+        const durations = allMetrics.map(m => m.focus_duration_ms);
+        const mean = durations.reduce((a, b) => a + b, 0) / durations.length;
+        const variance = durations.reduce((sum, val) => sum + Math.pow(val - mean, 2), 0) / durations.length;
+        const stdDev = Math.sqrt(variance);
+
+        // Analyze field transition patterns
+        const transitionCounts: Record<string, number> = {};
+        for (const metric of allMetrics) {
+          const transition = `${metric['1']}->${metric['2']}`;
+          transitionCounts[transition] = (transitionCounts[transition] || 0) + 1;
+        }
+
+        // Update baseline
+        await supabase
+          .from('baseline_behavior')
+          .update({
+            mean_focus_duration: mean,
+            std_dev_focus_duration: stdDev,
+            field_transition_patterns: transitionCounts,
+            sample_size: allMetrics.length,
+            last_metric_count: allMetrics.length,
+            last_updated: new Date().toISOString(),
+          })
+          .eq('id', BASELINE_ID);
+
+        // Update baseline reference for this analysis
+        baseline.mean_focus_duration = mean;
+        baseline.std_dev_focus_duration = stdDev;
+        baseline.field_transition_patterns = transitionCounts;
+        baseline.sample_size = allMetrics.length;
+      }
+    }
+
+    if (baseline.sample_size < 100) {
       return new Response(JSON.stringify({
         isLegitimate: true,
         riskScore: 0,
         confidence: 0,
-        reason: 'Insufficient data - need 100+ metrics',
+        reason: 'Insufficient baseline data - need 100+ metrics',
       }), {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
-    }
-
-    // Calculate statistical metrics
-    const durations = allMetrics.map(m => m.focus_duration_ms);
-    const mean = durations.reduce((a, b) => a + b, 0) / durations.length;
-    const variance = durations.reduce((sum, val) => sum + Math.pow(val - mean, 2), 0) / durations.length;
-    const stdDev = Math.sqrt(variance);
-
-    // Analyze field transition patterns
-    const transitionCounts: Record<string, number> = {};
-    for (const metric of allMetrics) {
-      const transition = `${metric['1']}->${metric['2']}`;
-      transitionCounts[transition] = (transitionCounts[transition] || 0) + 1;
     }
 
     // Get current session metrics
@@ -105,10 +130,10 @@ serve(async (req) => {
     };
 
     if (sessionMetrics && sessionMetrics.length > 0) {
-      // Calculate z-scores for session metrics
+      // Calculate z-scores for session metrics against population baseline
       const sessionDurations = sessionMetrics.map(m => m.focus_duration_ms);
       const sessionMean = sessionDurations.reduce((a, b) => a + b, 0) / sessionDurations.length;
-      const zScore = Math.abs((sessionMean - mean) / stdDev);
+      const zScore = Math.abs((sessionMean - Number(baseline.mean_focus_duration)) / Number(baseline.std_dev_focus_duration));
 
       // Analyze session transition patterns
       const sessionTransitions: Record<string, number> = {};
@@ -131,13 +156,16 @@ serve(async (req) => {
       }
 
       // Pattern matching component (weight: 40%)
-      const commonTransitions = Object.keys(transitionCounts)
-        .sort((a, b) => transitionCounts[b] - transitionCounts[a])
+      const baselineTransitions = baseline.field_transition_patterns as Record<string, number>;
+      const commonTransitions = Object.keys(baselineTransitions)
+        .sort((a, b) => baselineTransitions[b] - baselineTransitions[a])
         .slice(0, 5);
 
       const sessionTransitionList = Object.keys(sessionTransitions);
       const matchingPatterns = sessionTransitionList.filter(t => commonTransitions.includes(t));
-      const patternMatchRate = matchingPatterns.length / sessionTransitionList.length;
+      const patternMatchRate = sessionTransitionList.length > 0 
+        ? matchingPatterns.length / sessionTransitionList.length 
+        : 0;
 
       if (patternMatchRate < 0.3) {
         anomalyScore += 40;
@@ -155,8 +183,8 @@ serve(async (req) => {
         anomalyScore += 10;
       }
 
-      // Calculate confidence based on sample size
-      const confidence = Math.min(95, (allMetrics.length / 100) * 95);
+      // Calculate confidence based on baseline sample size
+      const confidence = Math.min(95, (baseline.sample_size / 100) * 95);
 
       // Threshold: 50+ = suspicious (targets >80% accuracy)
       const isLegitimate = anomalyScore < 50;
@@ -170,35 +198,6 @@ serve(async (req) => {
           ? `Normal behavior (z-score: ${zScore.toFixed(2)}, pattern match: ${(patternMatchRate * 100).toFixed(0)}%)`
           : `Anomalous behavior detected (z-score: ${zScore.toFixed(2)}, pattern match: ${(patternMatchRate * 100).toFixed(0)}%, avg timing: ${sessionMean.toFixed(0)}ms)`,
       };
-    }
-
-    // Store/update behavioral profile
-    const { data: existingProfile } = await supabase
-      .from('behavioral_profiles')
-      .select('id')
-      .limit(1)
-      .single();
-
-    if (existingProfile) {
-      await supabase
-        .from('behavioral_profiles')
-        .update({
-          mean_focus_duration: mean,
-          std_dev_focus_duration: stdDev,
-          field_transition_patterns: transitionCounts,
-          sample_size: allMetrics.length,
-          last_updated: new Date().toISOString(),
-        })
-        .eq('id', existingProfile.id);
-    } else {
-      await supabase
-        .from('behavioral_profiles')
-        .insert({
-          mean_focus_duration: mean,
-          std_dev_focus_duration: stdDev,
-          field_transition_patterns: transitionCounts,
-          sample_size: allMetrics.length,
-        });
     }
 
     return new Response(JSON.stringify(analysis), {
