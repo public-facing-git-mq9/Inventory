@@ -76,19 +76,40 @@ serve(async (req) => {
 
     let fraudTelemetry = null;
 
-    // Collect fraud telemetry (user-agent details) after 3+ failures OR 2+ failures from same session
-    if (recentFailures >= 3 || sameSessionFailures >= 2) {
-      try {
-        const userAgent = req.headers.get('user-agent') || 'Unknown';
-        
-        fraudTelemetry = {
-          user_agent: userAgent,
-          session_failures: sameSessionFailures,
-          total_recent_failures: recentFailures,
-        };
-      } catch (error) {
-        console.error('Failed to collect fraud telemetry:', error);
-      }
+    // Collect geolocation and user-agent telemetry for ALL failed attempts (for litigation purposes)
+    try {
+      const userAgent = req.headers.get('user-agent') || 'Unknown';
+      
+      // Fetch geolocation data from ipapi
+      const ipResponse = await fetch('https://ipapi.co/json/');
+      const ipData = await ipResponse.json();
+      
+      fraudTelemetry = {
+        user_agent: userAgent,
+        ip_address: ipData.ip,
+        country: ipData.country_name,
+        country_code: ipData.country_code,
+        region: ipData.region,
+        city: ipData.city,
+        postal: ipData.postal,
+        latitude: ipData.latitude,
+        longitude: ipData.longitude,
+        timezone: ipData.timezone,
+        org: ipData.org,
+        asn: ipData.asn,
+        session_failures: sameSessionFailures,
+        total_recent_failures: recentFailures,
+      };
+    } catch (error) {
+      console.error('Failed to collect geolocation telemetry:', error);
+      // Fallback to basic user-agent if geolocation fails
+      const userAgent = req.headers.get('user-agent') || 'Unknown';
+      fraudTelemetry = {
+        user_agent: userAgent,
+        session_failures: sameSessionFailures,
+        total_recent_failures: recentFailures,
+        geolocation_error: error instanceof Error ? error.message : 'Unknown error',
+      };
     }
 
     // Record failed attempt with plain email and session_id
