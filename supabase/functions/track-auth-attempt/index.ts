@@ -30,6 +30,15 @@ serve(async (req) => {
       });
     }
 
+    // Hash email for privacy (GDPR compliance)
+    const emailHash = await crypto.subtle.digest(
+      'SHA-256',
+      new TextEncoder().encode(email.toLowerCase().trim())
+    );
+    const hashedEmail = Array.from(new Uint8Array(emailHash))
+      .map(b => b.toString(16).padStart(2, '0'))
+      .join('');
+
     const validAttemptTypes = ['login', 'signup'];
     if (!attemptType || !validAttemptTypes.includes(attemptType)) {
       return new Response(JSON.stringify({ error: 'Invalid attempt type' }), {
@@ -62,7 +71,7 @@ serve(async (req) => {
     const { data: recentAttempts } = await supabase
       .from('auth_attempts')
       .select('success, session_id')
-      .eq('email', email)
+      .eq('email', hashedEmail)
       .gte('created_at', new Date(Date.now() - 3600000).toISOString()) // Last hour
       .order('created_at', { ascending: false })
       .limit(10);
@@ -138,9 +147,9 @@ serve(async (req) => {
       }
     }
 
-    // Record failed attempt with plain email and session_id
+    // Record failed attempt with hashed email and session_id
     await supabase.from('auth_attempts').insert({
-      email: email,
+      email: hashedEmail,
       attempt_type: attemptType,
       success: false,
       session_id: sessionId,
