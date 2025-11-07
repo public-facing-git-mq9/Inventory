@@ -86,8 +86,22 @@ export default function StoringWindow({ userId }: StoringWindowProps) {
 
       if (error) throw error;
 
-      const decrypted = await Promise.all(
-        (data || []).map(async (item) => {
+      if (!data || data.length === 0) {
+        console.log('[StoringWindow] No items found for unsorted batch');
+        setItems([]);
+        setLoading(false);
+        return;
+      }
+
+      console.log('[StoringWindow] Starting decryption of', data.length, 'items...');
+      const decryptedItems = [];
+      const failedItemIds = [];
+
+      for (let i = 0; i < data.length; i++) {
+        const item = data[i];
+        try {
+          console.log(`[StoringWindow] Decrypting item ${i + 1}/${data.length}`);
+          
           // Decrypt with double layer if password_iv exists
           const decryptedData = await decryptData(
             item.encrypted_data,
@@ -100,26 +114,63 @@ export default function StoringWindow({ userId }: StoringWindowProps) {
 
           let location = undefined;
           if (item.encrypted_location && item.location_iv) {
-            location = await decryptData(
-              item.encrypted_location, 
-              item.location_iv, 
-              encryptionKey,
-              passwordKey || undefined,
-              item.location_password_iv || undefined
-            );
+            try {
+              location = await decryptData(
+                item.encrypted_location, 
+                item.location_iv, 
+                encryptionKey,
+                passwordKey || undefined,
+                item.location_password_iv || undefined
+              );
+            } catch (locationError) {
+              console.warn(`[StoringWindow] Failed to decrypt location for item ${item.id}`);
+              // Continue without location
+            }
           }
 
-          return {
+          decryptedItems.push({
             ...item,
             itemName: parsed.itemName,
             amount: parsed.amount,
             category: parsed.category,
             location,
-          };
-        })
-      );
+          });
+        } catch (decryptError: any) {
+          console.error(`[StoringWindow] Failed to decrypt item ${item.id}:`, decryptError);
+          failedItemIds.push(item.id);
+        }
+      }
 
-      setItems(decrypted);
+      if (failedItemIds.length > 0) {
+        console.warn('[StoringWindow] Some items could not be decrypted:', failedItemIds);
+        toast({
+          title: 'Corrupted Items Found',
+          description: `${failedItemIds.length} item(s) in storage were encrypted with old keys and cannot be read. Delete them to continue.`,
+          variant: 'destructive',
+          action: (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={async () => {
+                await supabase
+                  .from('inventory_items')
+                  .delete()
+                  .in('id', failedItemIds);
+                toast({
+                  title: 'Corrupted Items Deleted',
+                  description: 'You can now continue managing storage.',
+                });
+                await loadItems();
+              }}
+            >
+              Delete Them
+            </Button>
+          ),
+        });
+      }
+
+      console.log('[StoringWindow] Successfully decrypted', decryptedItems.length, 'items');
+      setItems(decryptedItems);
     } catch (error: any) {
       toast({
         title: 'Load Error',
