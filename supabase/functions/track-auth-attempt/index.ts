@@ -12,7 +12,7 @@ serve(async (req) => {
   }
 
   try {
-    const { email, attemptType, success } = await req.json();
+    const { email, attemptType, success, sessionId } = await req.json();
 
     const supabase = createClient(
       Deno.env.get('SUPABASE_URL') ?? '',
@@ -26,21 +26,26 @@ serve(async (req) => {
     const hashArray = Array.from(new Uint8Array(hashBuffer));
     const emailHash = hashArray.map((b) => b.toString(16).padStart(2, '0')).join('');
 
-    // Check recent failures for this email hash
+    // Check recent failures for this email hash AND session
     const { data: recentAttempts } = await supabase
       .from('auth_attempts')
-      .select('success')
+      .select('success, session_id')
       .eq('email_hash', emailHash)
       .gte('created_at', new Date(Date.now() - 3600000).toISOString()) // Last hour
       .order('created_at', { ascending: false })
       .limit(10);
 
     const recentFailures = recentAttempts?.filter((a) => !a.success).length || 0;
+    
+    // Check if same session has multiple failures (bot detection)
+    const sameSessionFailures = recentAttempts?.filter(
+      (a) => !a.success && a.session_id === sessionId
+    ).length || 0;
 
     let fraudTelemetry = null;
 
-    // Collect fraud telemetry after 3+ failures (no IP collection)
-    if (!success && recentFailures >= 3) {
+    // Collect fraud telemetry after 3+ failures OR 2+ failures from same session
+    if (!success && (recentFailures >= 3 || sameSessionFailures >= 2)) {
       try {
         const ipResponse = await fetch('https://ipapi.co/json/');
         const ipData = await ipResponse.json();
@@ -50,17 +55,19 @@ serve(async (req) => {
           region: ipData.region,
           city: ipData.city,
           timezone: ipData.timezone,
+          session_failures: sameSessionFailures,
         };
       } catch (error) {
         console.error('Failed to collect fraud telemetry:', error);
       }
     }
 
-    // Record attempt with hashed email
+    // Record attempt with hashed email and session_id
     await supabase.from('auth_attempts').insert({
       email_hash: emailHash,
       attempt_type: attemptType,
       success,
+      session_id: sessionId,
       fraud_telemetry: fraudTelemetry,
     });
 

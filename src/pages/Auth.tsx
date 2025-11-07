@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
@@ -21,6 +21,16 @@ export default function Auth() {
   const navigate = useNavigate();
   const { toast } = useToast();
   const isMobile = useIsMobile();
+  
+  // Generate persistent session ID for fraud detection
+  const sessionIdRef = useRef<string>(
+    sessionStorage.getItem('auth_session_id') || crypto.randomUUID()
+  );
+  
+  useEffect(() => {
+    // Store session ID in sessionStorage
+    sessionStorage.setItem('auth_session_id', sessionIdRef.current);
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -131,7 +141,12 @@ export default function Auth() {
   const recordAuthAttempt = async (email: string, type: string, success: boolean) => {
     try {
       await supabase.functions.invoke('track-auth-attempt', {
-        body: { email, attemptType: type, success },
+        body: { 
+          email, 
+          attemptType: type, 
+          success,
+          sessionId: sessionIdRef.current 
+        },
       });
     } catch (error) {
       console.error('Failed to record auth attempt:', error);

@@ -21,6 +21,7 @@ export type Database = {
           email_hash: string
           fraud_telemetry: Json | null
           id: string
+          session_id: string | null
           success: boolean
         }
         Insert: {
@@ -29,6 +30,7 @@ export type Database = {
           email_hash: string
           fraud_telemetry?: Json | null
           id?: string
+          session_id?: string | null
           success: boolean
         }
         Update: {
@@ -37,6 +39,7 @@ export type Database = {
           email_hash?: string
           fraud_telemetry?: Json | null
           id?: string
+          session_id?: string | null
           success?: boolean
         }
         Relationships: []
