@@ -119,6 +119,8 @@ export type Database = {
           encrypted_location: string | null
           encryption_iv: string
           expiry_date: string | null
+          expiry_date_iv: string | null
+          expiry_date_password_iv: string | null
           id: string
           location_iv: string | null
           location_password_iv: string | null
@@ -136,6 +138,8 @@ export type Database = {
           encrypted_location?: string | null
           encryption_iv: string
           expiry_date?: string | null
+          expiry_date_iv?: string | null
+          expiry_date_password_iv?: string | null
           id?: string
           location_iv?: string | null
           location_password_iv?: string | null
@@ -153,6 +157,8 @@ export type Database = {
           encrypted_location?: string | null
           encryption_iv?: string
           expiry_date?: string | null
+          expiry_date_iv?: string | null
+          expiry_date_password_iv?: string | null
           id?: string
           location_iv?: string | null
           location_password_iv?: string | null

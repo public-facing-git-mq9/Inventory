@@ -21,6 +21,8 @@ interface InventoryItem {
   location_iv: string | null;
   location_password_iv: string | null;
   expiry_date: string | null;
+  expiry_date_iv: string | null;
+  expiry_date_password_iv: string | null;
   stock_level: number | null;
   obtained: boolean;
 }
@@ -112,14 +114,14 @@ export default function StoringWindow({ userId }: StoringWindowProps) {
 
           // Try to decrypt expiry date - dates before 1990 are fake (no expiry)
           let validExpiryDate = null;
-          if (item.expiry_date) {
+          if (item.expiry_date && item.expiry_date_iv) {
             try {
               const decryptedExpiry = await decryptData(
                 item.expiry_date,
-                item.location_iv || item.encryption_iv,
+                item.expiry_date_iv,
                 encryptionKey,
                 passwordKey || undefined,
-                item.location_password_iv || undefined
+                item.expiry_date_password_iv || undefined
               );
               // Check if date is valid and after 1990 (fake dates are 1980-1990)
               const expiryDate = new Date(decryptedExpiry);
@@ -235,6 +237,8 @@ export default function StoringWindow({ userId }: StoringWindowProps) {
           location_iv: iv,
           location_password_iv: passwordIv || null,
           expiry_date: encryptedExpiry,
+          expiry_date_iv: expiryIv,
+          expiry_date_password_iv: expiryPasswordIv || null,
           stock_level: stockLevel,
         })
         .eq('id', selectedItem.id);
