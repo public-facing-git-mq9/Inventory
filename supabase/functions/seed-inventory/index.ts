@@ -130,8 +130,25 @@ Deno.serve(async (req) => {
 
     console.log(`Seeding inventory for user: ${user.id}`)
 
-    const insertData = []
+    // Helper function to obfuscate user ID
+    function obfuscateUserId(userId: string, createdAt: string, updatedAt: string): string {
+      const createdTime = new Date(createdAt).getTime()
+      const updatedTime = new Date(updatedAt).getTime()
+      const seed = createdTime ^ updatedTime
+      
+      let obfuscated = ''
+      for (let i = 0; i < userId.length; i++) {
+        const char = userId.charCodeAt(i)
+        const offset = (seed >> (i % 16)) & 0xFF
+        obfuscated += String.fromCharCode(char ^ offset)
+      }
+      
+      return btoa(obfuscated)
+    }
+
+    let successCount = 0
     
+    // Insert items one by one to get timestamps
     for (const item of inventoryData) {
       const dataToEncrypt = JSON.stringify({
         itemName: item.itemName,
@@ -144,32 +161,57 @@ Deno.serve(async (req) => {
       // Randomly decide if item is obtained (about 40% chance)
       const obtained = Math.random() < 0.4
 
-      insertData.push({
-        user_id: user.id,
-        encrypted_data: encrypted,
-        encryption_iv: iv,
-        password_iv: null,
-        obtained: obtained,
-        crossed_out: obtained,
-      })
+      // Insert the item first
+      const { data: insertedItem, error: insertError } = await supabaseClient
+        .from('inventory_items')
+        .insert({
+          encrypted_data: encrypted,
+          encryption_iv: iv,
+          password_iv: null,
+          obtained: obtained,
+          crossed_out: obtained,
+          batch_id: obtained ? 'unsorted' : 'uncaptured',
+        })
+        .select('id, created_at, updated_at')
+        .single()
+
+      if (insertError) {
+        console.error('Insert error:', insertError)
+        continue // Skip this item but continue with others
+      }
+
+      if (!insertedItem) {
+        console.error('No item returned from insert')
+        continue
+      }
+
+      // Update with obfuscated owner
+      const obfuscatedOwner = obfuscateUserId(user.id, insertedItem.created_at, insertedItem.updated_at)
+      
+      const { error: updateError } = await supabaseClient
+        .from('inventory_items')
+        .update({ obfuscated_owner: obfuscatedOwner })
+        .eq('id', insertedItem.id)
+
+      if (updateError) {
+        console.error('Update error:', updateError)
+        continue
+      }
+
+      successCount++
     }
 
-    const { error: insertError } = await supabaseClient
-      .from('inventory_items')
-      .insert(insertData)
-
-    if (insertError) {
-      console.error('Insert error:', insertError)
-      throw insertError
+    if (successCount === 0) {
+      throw new Error('Failed to seed any items')
     }
 
-    console.log(`Successfully seeded ${inventoryData.length} items`)
+    console.log(`Successfully seeded ${successCount} items`)
 
     return new Response(
       JSON.stringify({ 
-        message: `Successfully seeded ${inventoryData.length} inventory items`,
-        obtained: insertData.filter(i => i.obtained).length,
-        pending: insertData.filter(i => !i.obtained).length
+        message: `Successfully seeded ${successCount} of ${inventoryData.length} inventory items`,
+        successCount: successCount,
+        totalAttempted: inventoryData.length
       }),
       { 
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },

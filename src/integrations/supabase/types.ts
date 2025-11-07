@@ -87,6 +87,7 @@ export type Database = {
           id: string
           location_iv: string | null
           location_password_iv: string | null
+          obfuscated_owner: string | null
           obtained: boolean
           password_iv: string | null
           stock_level: number | null
@@ -104,6 +105,7 @@ export type Database = {
           id?: string
           location_iv?: string | null
           location_password_iv?: string | null
+          obfuscated_owner?: string | null
           obtained?: boolean
           password_iv?: string | null
           stock_level?: number | null
@@ -121,6 +123,7 @@ export type Database = {
           id?: string
           location_iv?: string | null
           location_password_iv?: string | null
+          obfuscated_owner?: string | null
           obtained?: boolean
           password_iv?: string | null
           stock_level?: number | null
@@ -154,7 +157,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      check_item_ownership: { Args: { _item_id: string }; Returns: boolean }
     }
     Enums: {
       item_category:
