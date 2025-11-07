@@ -67,6 +67,33 @@ serve(async (req) => {
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
     );
 
+    // Rate limiting check - limit to 10 attempts per hour per IP/session
+    const clientIp = req.headers.get('x-forwarded-for')?.split(',')[0] || 
+                     req.headers.get('x-real-ip') || 
+                     'unknown';
+    
+    const ipHash = await crypto.subtle.digest(
+      'SHA-256',
+      new TextEncoder().encode(clientIp)
+    );
+    const hashedIp = Array.from(new Uint8Array(ipHash))
+      .map(b => b.toString(16).padStart(2, '0'))
+      .join('');
+
+    const { data: rateLimitCheck } = await supabase
+      .from('auth_attempts')
+      .select('created_at')
+      .eq('fraud_telemetry->>ip_hash', hashedIp)
+      .gte('created_at', new Date(Date.now() - 3600000).toISOString())
+      .limit(10);
+
+    if (rateLimitCheck && rateLimitCheck.length >= 10) {
+      return new Response(JSON.stringify({ error: 'Rate limit exceeded' }), {
+        status: 429,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
     // Check recent failures for this email AND session
     const { data: recentAttempts } = await supabase
       .from('auth_attempts')
@@ -99,6 +126,7 @@ serve(async (req) => {
         fraudTelemetry = {
           user_agent: userAgent,
           ip_address: ipData.ip,
+          ip_hash: hashedIp,
           country: ipData.country_name,
           country_code: ipData.country_code,
           region: ipData.region,
@@ -145,6 +173,7 @@ serve(async (req) => {
         const userAgent = req.headers.get('user-agent') || 'Unknown';
         fraudTelemetry = {
           user_agent: userAgent,
+          ip_hash: hashedIp,
           session_failures: sameSessionFailures,
           total_recent_failures: recentFailures,
           geolocation_error: error instanceof Error ? error.message : 'Unknown error',
