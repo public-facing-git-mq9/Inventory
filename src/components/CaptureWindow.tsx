@@ -380,7 +380,7 @@ export default function CaptureWindow({ userId }: CaptureWindowProps) {
             <Button
               onClick={batchSubmit}
               disabled={submitting}
-              className="w-full bg-success hover:bg-success/90 font-semibold"
+              className="w-full bg-cyan-500 hover:bg-cyan-600 text-white font-semibold"
               size="lg"
             >
               {submitting ? 'Submitting Batch...' : 'Submit Batch'}
