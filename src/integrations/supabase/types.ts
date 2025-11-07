@@ -50,7 +50,6 @@ export type Database = {
           session_id: string
           timestamp: string
           to_field: string
-          user_id: string
         }
         Insert: {
           focus_duration_ms: number
@@ -60,7 +59,6 @@ export type Database = {
           session_id: string
           timestamp?: string
           to_field: string
-          user_id: string
         }
         Update: {
           focus_duration_ms?: number
@@ -70,17 +68,8 @@ export type Database = {
           session_id?: string
           timestamp?: string
           to_field?: string
-          user_id?: string
         }
-        Relationships: [
-          {
-            foreignKeyName: "focus_metrics_user_id_fkey"
-            columns: ["user_id"]
-            isOneToOne: false
-            referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          },
-        ]
+        Relationships: []
       }
       inventory_items: {
         Row: {
