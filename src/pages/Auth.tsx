@@ -239,16 +239,6 @@ export default function Auth() {
               {isLogin ? "Don't have an account? Sign up" : 'Already have an account? Sign in'}
             </Button>
           </form>
-
-          <div className="mt-6 pt-6 border-t border-border">
-            <div className="flex items-start gap-2 text-sm text-muted-foreground">
-              <Shield className="h-4 w-4 mt-0.5 text-success" />
-              <p>
-                Your data is encrypted client-side using AES-256-GCM. Your password never leaves
-                your device unencrypted.
-              </p>
-            </div>
-          </div>
         </CardContent>
       </Card>
     </div>
