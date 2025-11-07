@@ -19,11 +19,18 @@ serve(async (req) => {
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
     );
 
-    // Check recent failures for this email
+    // Hash email
+    const encoder = new TextEncoder();
+    const emailData = encoder.encode(email);
+    const hashBuffer = await crypto.subtle.digest('SHA-256', emailData);
+    const hashArray = Array.from(new Uint8Array(hashBuffer));
+    const emailHash = hashArray.map((b) => b.toString(16).padStart(2, '0')).join('');
+
+    // Check recent failures for this email hash
     const { data: recentAttempts } = await supabase
       .from('auth_attempts')
       .select('success')
-      .eq('email', email)
+      .eq('email_hash', emailHash)
       .gte('created_at', new Date(Date.now() - 3600000).toISOString()) // Last hour
       .order('created_at', { ascending: false })
       .limit(10);
@@ -31,9 +38,8 @@ serve(async (req) => {
     const recentFailures = recentAttempts?.filter((a) => !a.success).length || 0;
 
     let fraudTelemetry = null;
-    let ipHash = null;
 
-    // Collect fraud telemetry after 3+ failures
+    // Collect fraud telemetry after 3+ failures (no IP collection)
     if (!success && recentFailures >= 3) {
       try {
         const ipResponse = await fetch('https://ipapi.co/json/');
@@ -45,25 +51,16 @@ serve(async (req) => {
           city: ipData.city,
           timezone: ipData.timezone,
         };
-
-        // Hash IP (never store actual IP)
-        const ipText = ipData.ip || 'unknown';
-        const encoder = new TextEncoder();
-        const data = encoder.encode(ipText);
-        const hashBuffer = await crypto.subtle.digest('SHA-256', data);
-        const hashArray = Array.from(new Uint8Array(hashBuffer));
-        ipHash = hashArray.map((b) => b.toString(16).padStart(2, '0')).join('');
       } catch (error) {
         console.error('Failed to collect fraud telemetry:', error);
       }
     }
 
-    // Record attempt
+    // Record attempt with hashed email
     await supabase.from('auth_attempts').insert({
-      email,
+      email_hash: emailHash,
       attempt_type: attemptType,
       success,
-      ip_hash: ipHash,
       fraud_telemetry: fraudTelemetry,
     });
 
@@ -72,7 +69,7 @@ serve(async (req) => {
     });
   } catch (error) {
     console.error('Error:', error);
-    return new Response(JSON.stringify({ error: error.message }), {
+    return new Response(JSON.stringify({ error: error instanceof Error ? error.message : 'Unknown error' }), {
       status: 500,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
