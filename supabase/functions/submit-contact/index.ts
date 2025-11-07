@@ -12,27 +12,83 @@ interface ContactRequest {
   statement: string;
 }
 
-// Simple in-memory rate limiting (resets on function cold start)
-const rateLimitMap = new Map<string, { count: number; resetTime: number }>();
-
-function checkRateLimit(userId: string): boolean {
-  const now = Date.now();
-  const userLimit = rateLimitMap.get(userId);
-
-  if (!userLimit || now > userLimit.resetTime) {
-    // New hour window
-    rateLimitMap.set(userId, {
-      count: 1,
-      resetTime: now + 3600000, // 1 hour
-    });
+// Database-backed rate limiting (persistent across cold starts)
+async function checkRateLimit(supabaseClient: any, userId: string, endpoint: string): Promise<boolean> {
+  const now = new Date();
+  const hourInMs = 60 * 60 * 1000;
+  
+  // Get or create rate limit record
+  const { data: existing, error: fetchError } = await supabaseClient
+    .from('rate_limits')
+    .select('*')
+    .eq('user_id', userId)
+    .eq('endpoint', endpoint)
+    .single();
+  
+  if (fetchError && fetchError.code !== 'PGRST116') {
+    console.error('Rate limit fetch error:', fetchError);
+    return false; // Fail closed on errors
+  }
+  
+  // No existing record - create one
+  if (!existing) {
+    const { error: insertError } = await supabaseClient
+      .from('rate_limits')
+      .insert({
+        user_id: userId,
+        endpoint,
+        request_count: 1,
+        window_start: now.toISOString(),
+      });
+    
+    if (insertError) {
+      console.error('Rate limit insert error:', insertError);
+      return false;
+    }
     return true;
   }
-
-  if (userLimit.count >= 3) {
-    return false; // Rate limit exceeded
+  
+  // Check if window has expired
+  const windowStart = new Date(existing.window_start).getTime();
+  const windowExpired = now.getTime() > windowStart + hourInMs;
+  
+  if (windowExpired) {
+    // Reset window
+    const { error: updateError } = await supabaseClient
+      .from('rate_limits')
+      .update({
+        request_count: 1,
+        window_start: now.toISOString(),
+      })
+      .eq('user_id', userId)
+      .eq('endpoint', endpoint);
+    
+    if (updateError) {
+      console.error('Rate limit reset error:', updateError);
+      return false;
+    }
+    return true;
   }
-
-  userLimit.count++;
+  
+  // Check if limit exceeded
+  if (existing.request_count >= 3) {
+    return false;
+  }
+  
+  // Increment count
+  const { error: incrementError } = await supabaseClient
+    .from('rate_limits')
+    .update({
+      request_count: existing.request_count + 1,
+    })
+    .eq('user_id', userId)
+    .eq('endpoint', endpoint);
+  
+  if (incrementError) {
+    console.error('Rate limit increment error:', incrementError);
+    return false;
+  }
+  
   return true;
 }
 
@@ -68,8 +124,15 @@ serve(async (req) => {
       );
     }
 
-    // Check rate limit
-    if (!checkRateLimit(user.id)) {
+    // Create service role client for rate limiting (needs write access to rate_limits table)
+    const supabaseAdmin = createClient(
+      Deno.env.get('SUPABASE_URL') ?? '',
+      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
+    );
+
+    // Check rate limit with persistent storage
+    const rateLimitOk = await checkRateLimit(supabaseAdmin, user.id, 'submit-contact');
+    if (!rateLimitOk) {
       console.log(`Rate limit exceeded for user: ${user.id}`);
       return new Response(
         JSON.stringify({ error: 'Rate limit exceeded. Max 3 requests per hour.' }),
