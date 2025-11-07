@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { supabase } from '@/integrations/supabase/client';
+import { decryptData } from '@/lib/encryption';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -29,15 +30,109 @@ interface CaptureWindowProps {
   userId: string;
 }
 
+interface DatabaseItem {
+  id: string;
+  encrypted_data: string;
+  encryption_iv: string;
+  password_iv: string | null;
+  obtained: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+interface DecryptedDatabaseItem extends DatabaseItem {
+  itemName: string;
+  amount: string;
+  category: string;
+}
+
 export default function CaptureWindow({ userId }: CaptureWindowProps) {
   const [itemName, setItemName] = useState('');
   const [amount, setAmount] = useState('');
   const [category, setCategory] = useState<ItemCategory>('Other');
   const [pendingItems, setPendingItems] = useState<PendingItem[]>([]);
+  const [databaseItems, setDatabaseItems] = useState<DecryptedDatabaseItem[]>([]);
   const [submitting, setSubmitting] = useState(false);
+  const [loading, setLoading] = useState(true);
   const { toast } = useToast();
 
   useFocusTracking({ page: 'capture', enabled: true });
+
+  useEffect(() => {
+    loadCapturedItems();
+  }, [userId]);
+
+  const loadCapturedItems = async () => {
+    try {
+      const encryptionKey = await retrieveEncryptionKey(userId);
+      const passwordKey = await retrievePasswordKey(userId);
+      
+      if (!encryptionKey) {
+        setLoading(false);
+        return;
+      }
+
+      const { data, error } = await supabase
+        .from('inventory_items')
+        .select('*')
+        .eq('user_id', userId)
+        .eq('obtained', false)
+        .order('created_at', { ascending: false });
+
+      if (error) throw error;
+
+      const decrypted = await Promise.all(
+        (data || []).map(async (item) => {
+          const decryptedData = await decryptData(
+            item.encrypted_data,
+            item.encryption_iv,
+            encryptionKey,
+            passwordKey || undefined,
+            item.password_iv || undefined
+          );
+          const parsed = JSON.parse(decryptedData);
+
+          return {
+            ...item,
+            itemName: parsed.itemName,
+            amount: parsed.amount,
+            category: parsed.category,
+          };
+        })
+      );
+
+      setDatabaseItems(decrypted);
+    } catch (error: any) {
+      console.error('[CaptureWindow] Load error:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const markAsObtained = async (itemId: string) => {
+    try {
+      const { error } = await supabase
+        .from('inventory_items')
+        .update({ obtained: true })
+        .eq('id', itemId);
+
+      if (error) throw error;
+
+      toast({
+        title: 'Item Obtained',
+        description: 'Item moved to storing',
+      });
+
+      // Reload items to update the list
+      await loadCapturedItems();
+    } catch (error: any) {
+      toast({
+        title: 'Update Error',
+        description: error.message,
+        variant: 'destructive',
+      });
+    }
+  };
 
   const addToPending = () => {
     const validation = captureItemSchema.safeParse({ itemName, amount, category });
@@ -138,8 +233,8 @@ export default function CaptureWindow({ userId }: CaptureWindowProps) {
             encrypted_data: encrypted,
             encryption_iv: iv,
             password_iv: passwordIv || null,
-            obtained: item.crossedOut,
-            crossed_out: item.crossedOut,
+            obtained: false,
+            crossed_out: false,
           };
           
           console.log(`[CaptureWindow] Item ${index + 1} prepared:`, {
@@ -174,6 +269,7 @@ export default function CaptureWindow({ userId }: CaptureWindowProps) {
       });
 
       setPendingItems([]);
+      await loadCapturedItems();
     } catch (error: any) {
       console.error('[CaptureWindow] Batch submit error:', error);
       console.error('[CaptureWindow] Error stack:', error.stack);
@@ -186,6 +282,16 @@ export default function CaptureWindow({ userId }: CaptureWindowProps) {
       setSubmitting(false);
     }
   };
+
+  if (loading) {
+    return (
+      <Card className="h-full border-border/50 shadow-sm">
+        <CardContent className="flex items-center justify-center h-full min-h-[400px]">
+          <p className="text-muted-foreground">Loading...</p>
+        </CardContent>
+      </Card>
+    );
+  }
 
   return (
     <Card className="h-full border-border/50 shadow-sm">
@@ -286,6 +392,31 @@ export default function CaptureWindow({ userId }: CaptureWindowProps) {
                       <X className="h-4 w-4" />
                     </button>
                   </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Captured Items (from database) */}
+        {databaseItems.length > 0 && (
+          <div className="space-y-4 border-t border-border/50 pt-6">
+            <h3 className="font-semibold">Captured Items ({databaseItems.length})</h3>
+            <p className="text-sm text-muted-foreground">Click to mark as obtained and move to storing</p>
+            <div className="space-y-2 max-h-64 overflow-y-auto">
+              {databaseItems.map((item) => (
+                <div
+                  key={item.id}
+                  className="flex items-center justify-between p-3 bg-card border border-border rounded-lg cursor-pointer hover:bg-accent/5 transition-colors"
+                  onClick={() => markAsObtained(item.id)}
+                >
+                  <div>
+                    <p className="font-medium">{item.itemName}</p>
+                    <p className="text-sm text-muted-foreground">
+                      {item.amount} • {item.category}
+                    </p>
+                  </div>
+                  <Check className="h-4 w-4 text-muted-foreground" />
                 </div>
               ))}
             </div>

@@ -44,29 +44,10 @@ export default function Capture() {
       <header className="border-b border-border/50 bg-card/50 backdrop-blur-sm">
         <div className="container mx-auto px-4 py-4 flex justify-between items-center">
           <h1 className="text-2xl font-bold">Secure Inventory - Capture</h1>
-          <div className="flex gap-2">
-            <Button 
-              variant="secondary" 
-              size="sm"
-              onClick={async () => {
-                try {
-                  const { data, error } = await supabase.functions.invoke('create-test-users');
-                  if (error) throw error;
-                  console.log('Test users created:', data);
-                  toast({ title: 'Success', description: `Created ${data.total} test users` });
-                } catch (error: any) {
-                  console.error('Create users error:', error);
-                  toast({ title: 'Error', description: error.message, variant: 'destructive' });
-                }
-              }}
-            >
-              Create Test Users
-            </Button>
-            <Button variant="outline" onClick={handleLogout}>
-              <LogOut className="mr-2 h-4 w-4" />
-              Logout
-            </Button>
-          </div>
+          <Button variant="outline" onClick={handleLogout}>
+            <LogOut className="mr-2 h-4 w-4" />
+            Logout
+          </Button>
         </div>
       </header>
 
