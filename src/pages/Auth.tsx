@@ -221,10 +221,10 @@ export default function Auth() {
               <div className="mt-3 p-3 bg-muted/50 rounded-md text-sm space-y-2">
                 <p className="text-muted-foreground">
                   By continuing, you agree to our{' '}
-                  <a href="/privacy" className="text-primary underline hover:text-primary/80">
-                    Privacy Policy
+                  <a href="/terms" className="text-primary underline hover:text-primary/80">
+                    Terms of Service
                   </a>
-                  . We track authentication metrics for security purposes.
+                  .
                 </p>
               </div>
             )}

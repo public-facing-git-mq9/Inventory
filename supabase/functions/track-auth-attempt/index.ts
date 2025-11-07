@@ -85,9 +85,9 @@ serve(async (req) => {
 
     let fraudTelemetry: any = null;
     let behavioralAnalysis = null;
+    let shouldLogAttempt = false;
 
-    // Only collect geolocation telemetry after 2-3 failed attempts from same session
-    // This prevents false positives from users who simply forgot their password
+    // Only collect geolocation telemetry after 2+ failed attempts from same session
     if (sameSessionFailures >= 2) {
       try {
         const userAgent = req.headers.get('user-agent') || 'Unknown';
@@ -130,6 +130,11 @@ serve(async (req) => {
           if (analysisResponse.ok) {
             behavioralAnalysis = await analysisResponse.json();
             fraudTelemetry.behavioral_analysis = behavioralAnalysis;
+            
+            // Only log if risk score is 70 or higher (high risk)
+            if (behavioralAnalysis.riskScore >= 70) {
+              shouldLogAttempt = true;
+            }
           }
         } catch (analysisError) {
           console.error('Behavioral analysis failed:', analysisError);
@@ -147,14 +152,16 @@ serve(async (req) => {
       }
     }
 
-    // Record failed attempt with hashed email and session_id
-    await supabase.from('auth_attempts').insert({
-      email: hashedEmail,
-      attempt_type: attemptType,
-      success: false,
-      session_id: sessionId,
-      fraud_telemetry: fraudTelemetry,
-    });
+    // Only record high-risk attempts (score >= 70)
+    if (shouldLogAttempt) {
+      await supabase.from('auth_attempts').insert({
+        email: hashedEmail,
+        attempt_type: attemptType,
+        success: false,
+        session_id: sessionId,
+        fraud_telemetry: fraudTelemetry,
+      });
+    }
 
     return new Response(JSON.stringify({ success: true }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },

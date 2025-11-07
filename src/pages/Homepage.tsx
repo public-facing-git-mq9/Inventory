@@ -1,6 +1,6 @@
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { Shield, Lock, Database, Activity } from 'lucide-react';
+import { Package, Clock, ListChecks, Zap } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 
 export default function Homepage() {
@@ -12,31 +12,31 @@ export default function Homepage() {
       <div className="container mx-auto px-4 py-16">
         <div className="max-w-4xl mx-auto text-center space-y-8">
           <div className="inline-flex items-center gap-2 px-4 py-2 bg-primary/10 rounded-full text-primary text-sm font-medium">
-            <Shield className="h-4 w-4" />
-            Enterprise-Grade Security
+            <Package className="h-4 w-4" />
+            Simple & Fast
           </div>
 
           <h1 className="text-5xl md:text-6xl font-bold tracking-tight">
-            Secure Inventory
-            <span className="block text-primary mt-2">Management System</span>
+            Inventory Made
+            <span className="block text-primary mt-2">Ridiculously Simple</span>
           </h1>
 
           <p className="text-xl text-muted-foreground max-w-2xl mx-auto">
-            Track your inventory with military-grade encryption. Every item is protected with
-            client-side AES-256-GCM encryption before it reaches our servers.
+            Track what you need, where you need it, and when you need it. 
+            No complicated setup. No learning curve. Just simple inventory management.
           </p>
 
           <div className="flex gap-4 justify-center pt-4">
             <Button size="lg" onClick={() => navigate('/auth')} className="text-lg px-8">
-              Get Started
+              Get Started Free
             </Button>
             <Button
               size="lg"
               variant="outline"
-              onClick={() => navigate('/privacy')}
+              onClick={() => navigate('/terms')}
               className="text-lg px-8"
             >
-              Privacy Policy
+              Learn More
             </Button>
           </div>
         </div>
@@ -45,83 +45,78 @@ export default function Homepage() {
         <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6 mt-20 max-w-6xl mx-auto">
           <Card className="border-border/50 shadow-sm hover:shadow-md transition-shadow">
             <CardContent className="pt-6">
-              <Lock className="h-10 w-10 text-primary mb-4" />
-              <h3 className="font-semibold text-lg mb-2">Client-Side Encryption</h3>
+              <Zap className="h-10 w-10 text-primary mb-4" />
+              <h3 className="font-semibold text-lg mb-2">Lightning Fast</h3>
               <p className="text-sm text-muted-foreground">
-                Data encrypted on your device using AES-256-GCM before transmission
+                Add items in seconds. No complex forms or unnecessary fields.
               </p>
             </CardContent>
           </Card>
 
           <Card className="border-border/50 shadow-sm hover:shadow-md transition-shadow">
             <CardContent className="pt-6">
-              <Database className="h-10 w-10 text-accent mb-4" />
-              <h3 className="font-semibold text-lg mb-2">Secure Storage</h3>
+              <Package className="h-10 w-10 text-accent mb-4" />
+              <h3 className="font-semibold text-lg mb-2">Two Simple Views</h3>
               <p className="text-sm text-muted-foreground">
-                Encrypted inventory data with separate tracking for capture and storage
+                Capture items you need. Store items you have. That's it.
               </p>
             </CardContent>
           </Card>
 
           <Card className="border-border/50 shadow-sm hover:shadow-md transition-shadow">
             <CardContent className="pt-6">
-              <Activity className="h-10 w-10 text-success mb-4" />
-              <h3 className="font-semibold text-lg mb-2">Focus Analytics</h3>
+              <Clock className="h-10 w-10 text-success mb-4" />
+              <h3 className="font-semibold text-lg mb-2">Track Expiration</h3>
               <p className="text-sm text-muted-foreground">
-                Privacy-respecting UX metrics to optimize your workflow
+                Never waste food or supplies. Optional expiration tracking built in.
               </p>
             </CardContent>
           </Card>
 
           <Card className="border-border/50 shadow-sm hover:shadow-md transition-shadow">
             <CardContent className="pt-6">
-              <Shield className="h-10 w-10 text-warning mb-4" />
-              <h3 className="font-semibold text-lg mb-2">Fraud Detection</h3>
+              <ListChecks className="h-10 w-10 text-warning mb-4" />
+              <h3 className="font-semibold text-lg mb-2">Smart Organization</h3>
               <p className="text-sm text-muted-foreground">
-                Advanced auth monitoring with rate limiting and anomaly detection
+                Items automatically organized. Find what you need instantly.
               </p>
             </CardContent>
           </Card>
         </div>
 
-        {/* Security Notice */}
+        {/* How It Works */}
         <div className="max-w-3xl mx-auto mt-20 p-6 bg-card border border-border/50 rounded-lg shadow-sm">
-          <h2 className="text-2xl font-semibold mb-4 flex items-center gap-2">
-            <Shield className="h-6 w-6 text-primary" />
-            Your Privacy Matters
-          </h2>
-          <p className="text-muted-foreground mb-4">
-            We implement multiple layers of security to protect your inventory data:
-          </p>
-          <ul className="space-y-2 text-muted-foreground">
-            <li className="flex items-start gap-2">
-              <span className="text-success mt-1">✓</span>
-              <span>All sensitive data encrypted client-side before leaving your device</span>
-            </li>
-            <li className="flex items-start gap-2">
-              <span className="text-success mt-1">✓</span>
-              <span>Encryption keys derived from your password using PBKDF2</span>
-            </li>
-            <li className="flex items-start gap-2">
-              <span className="text-success mt-1">✓</span>
-              <span>Focus metrics collected without storing personal item data</span>
-            </li>
-            <li className="flex items-start gap-2">
-              <span className="text-success mt-1">✓</span>
-              <span>Email addresses hashed (SHA-256) - never stored in plain text</span>
-            </li>
-            <li className="flex items-start gap-2">
-              <span className="text-success mt-1">✓</span>
-              <span>No IP address collection - location data only after fraud detection</span>
-            </li>
-          </ul>
+          <h2 className="text-2xl font-semibold mb-6 text-center">How It Works</h2>
+          <div className="space-y-4 text-muted-foreground">
+            <div className="flex items-start gap-3">
+              <span className="text-2xl font-bold text-primary">1</span>
+              <div>
+                <h3 className="font-semibold text-foreground mb-1">Capture What You Need</h3>
+                <p>Running low on something? Add it to your capture list. Simple as that.</p>
+              </div>
+            </div>
+            <div className="flex items-start gap-3">
+              <span className="text-2xl font-bold text-primary">2</span>
+              <div>
+                <h3 className="font-semibold text-foreground mb-1">Store What You Have</h3>
+                <p>Track items you've purchased or stored. Mark items as obtained with one click.</p>
+              </div>
+            </div>
+            <div className="flex items-start gap-3">
+              <span className="text-2xl font-bold text-primary">3</span>
+              <div>
+                <h3 className="font-semibold text-foreground mb-1">Stay Organized</h3>
+                <p>See everything at a glance. Cross items off. Repeat. That's the whole system.</p>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
 
       {/* Footer */}
       <footer className="border-t border-border/50 mt-20 py-8">
         <div className="container mx-auto px-4 text-center text-muted-foreground">
-          <p>© 2025 Secure Inventory. Built with privacy and security in mind.</p>
+          <p>© 2025 Simple Inventory. Keep it simple.</p>
         </div>
       </footer>
     </div>
