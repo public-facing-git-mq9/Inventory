@@ -81,6 +81,8 @@ export default function CaptureWindow({ userId }: CaptureWindowProps) {
   };
 
   const batchSubmit = async () => {
+    console.log('[CaptureWindow] Batch submit clicked');
+    
     if (pendingItems.length === 0) {
       toast({
         title: 'No Items',
@@ -93,38 +95,45 @@ export default function CaptureWindow({ userId }: CaptureWindowProps) {
     setSubmitting(true);
 
     try {
-      console.log('[CaptureWindow] Starting batch submit for', pendingItems.length, 'items');
+      console.log('[CaptureWindow] UserId:', userId);
+      console.log('[CaptureWindow] Pending items count:', pendingItems.length);
+      console.log('[CaptureWindow] SessionStorage keys:', Object.keys(sessionStorage));
       
       const encryptionKey = await retrieveEncryptionKey(userId);
       const passwordKey = await retrievePasswordKey(userId);
       
-      console.log('[CaptureWindow] Encryption keys retrieved:', { 
-        hasEncryptionKey: !!encryptionKey, 
-        hasPasswordKey: !!passwordKey 
-      });
+      console.log('[CaptureWindow] Encryption key exists:', !!encryptionKey);
+      console.log('[CaptureWindow] Password key exists:', !!passwordKey);
       
       if (!encryptionKey) {
-        throw new Error('Encryption key not found. Please log in again.');
+        console.error('[CaptureWindow] No encryption key found - user needs to re-login');
+        toast({
+          title: 'Session Error',
+          description: 'Please log out and log back in to continue',
+          variant: 'destructive',
+        });
+        setSubmitting(false);
+        return;
       }
 
+      console.log('[CaptureWindow] Starting encryption...');
       const insertData = await Promise.all(
-        pendingItems.map(async (item) => {
+        pendingItems.map(async (item, index) => {
+          console.log(`[CaptureWindow] Processing item ${index + 1}:`, item.itemName);
+          
           const dataToEncrypt = JSON.stringify({
             itemName: item.itemName,
             amount: item.amount,
             category: item.category,
           });
 
-          console.log('[CaptureWindow] Encrypting item:', item.itemName);
-
-          // Use double encryption: session key + password key
           const { encrypted, iv, passwordIv } = await encryptData(
             dataToEncrypt, 
             encryptionKey, 
             passwordKey || undefined
           );
 
-          return {
+          const itemData = {
             user_id: userId,
             encrypted_data: encrypted,
             encryption_iv: iv,
@@ -132,19 +141,32 @@ export default function CaptureWindow({ userId }: CaptureWindowProps) {
             obtained: item.crossedOut,
             crossed_out: item.crossedOut,
           };
+          
+          console.log(`[CaptureWindow] Item ${index + 1} prepared:`, {
+            ...itemData,
+            encrypted_data: encrypted.substring(0, 20) + '...',
+          });
+
+          return itemData;
         })
       );
 
-      console.log('[CaptureWindow] Prepared insert data, attempting database insert...');
+      console.log('[CaptureWindow] All items encrypted, inserting to database...');
+      console.log('[CaptureWindow] Insert data count:', insertData.length);
 
-      const { error } = await supabase.from('inventory_items').insert(insertData);
+      const { data: insertResult, error } = await supabase
+        .from('inventory_items')
+        .insert(insertData)
+        .select();
+
+      console.log('[CaptureWindow] Database response:', { insertResult, error });
 
       if (error) {
         console.error('[CaptureWindow] Database insert error:', error);
         throw error;
       }
 
-      console.log('[CaptureWindow] Successfully inserted', insertData.length, 'items');
+      console.log('[CaptureWindow] Successfully inserted items:', insertResult);
 
       toast({
         title: 'Success!',
@@ -154,6 +176,7 @@ export default function CaptureWindow({ userId }: CaptureWindowProps) {
       setPendingItems([]);
     } catch (error: any) {
       console.error('[CaptureWindow] Batch submit error:', error);
+      console.error('[CaptureWindow] Error stack:', error.stack);
       toast({
         title: 'Submission Error',
         description: error.message || 'Failed to submit items',

@@ -5,10 +5,12 @@ import { Button } from '@/components/ui/button';
 import { LogOut, ArrowRight } from 'lucide-react';
 import CaptureWindow from '@/components/CaptureWindow';
 import { clearEncryptionKey } from '@/lib/encryption';
+import { useToast } from '@/hooks/use-toast';
 
 export default function Capture() {
   const [userId, setUserId] = useState<string | null>(null);
   const navigate = useNavigate();
+  const { toast } = useToast();
 
   useEffect(() => {
     checkAuth();
@@ -48,15 +50,17 @@ export default function Capture() {
               size="sm"
               onClick={async () => {
                 try {
-                  const { data, error } = await supabase.functions.invoke('seed-inventory');
+                  const { data, error } = await supabase.functions.invoke('create-test-users');
                   if (error) throw error;
-                  window.location.reload();
+                  console.log('Test users created:', data);
+                  toast({ title: 'Success', description: `Created ${data.total} test users` });
                 } catch (error: any) {
-                  console.error('Seed error:', error);
+                  console.error('Create users error:', error);
+                  toast({ title: 'Error', description: error.message, variant: 'destructive' });
                 }
               }}
             >
-              Seed Test Data
+              Create Test Users
             </Button>
             <Button variant="outline" onClick={handleLogout}>
               <LogOut className="mr-2 h-4 w-4" />
