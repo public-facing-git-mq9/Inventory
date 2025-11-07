@@ -288,14 +288,16 @@ export default function StoringWindow({ userId }: StoringWindowProps) {
   const getExpiryGradient = (expiryDate: string | null) => {
     if (!expiryDate) return '';
     
-    const expiry = new Date(expiryDate);
-    
-    // Fake dates (before 1990) get no gradient
-    if (expiry.getFullYear() < 1990) return '';
-    
     const today = new Date();
     today.setHours(0, 0, 0, 0);
+    const expiry = new Date(expiryDate);
     expiry.setHours(0, 0, 0, 0);
+    
+    // Check if date is more than 3 months old (fake date indicator)
+    const threeMonthsAgo = new Date(today);
+    threeMonthsAgo.setMonth(threeMonthsAgo.getMonth() - 3);
+    
+    if (expiry < threeMonthsAgo) return ''; // No gradient for fake dates
     
     const daysUntilExpiry = Math.ceil((expiry.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
     
@@ -310,6 +312,18 @@ export default function StoringWindow({ userId }: StoringWindowProps) {
     }
     
     return '';
+  };
+
+  // Check if expiry date should be displayed (not a fake date)
+  const shouldDisplayExpiry = (expiryDate: string | null) => {
+    if (!expiryDate) return false;
+    
+    const today = new Date();
+    const expiry = new Date(expiryDate);
+    const threeMonthsAgo = new Date(today);
+    threeMonthsAgo.setMonth(threeMonthsAgo.getMonth() - 3);
+    
+    return expiry >= threeMonthsAgo; // Only display if within last 3 months or future
   };
 
   // Organize items by location
@@ -446,10 +460,10 @@ export default function StoringWindow({ userId }: StoringWindowProps) {
                         </span>
                       </div>
                     )}
-                    {item.expiry_date && new Date(item.expiry_date).getFullYear() >= 1990 && (
+                    {shouldDisplayExpiry(item.expiry_date) && (
                       <p className="text-xs text-warning flex items-center gap-1 mt-1">
                         <Calendar className="h-3 w-3" />
-                        Expires: {format(new Date(item.expiry_date), 'MMM dd, yyyy')}
+                        Expires: {format(new Date(item.expiry_date!), 'MMM dd, yyyy')}
                       </p>
                     )}
                   </div>
