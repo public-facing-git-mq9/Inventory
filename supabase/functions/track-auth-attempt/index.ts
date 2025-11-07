@@ -74,42 +74,68 @@ serve(async (req) => {
       (a) => !a.success && a.session_id === sessionId
     ).length || 0;
 
-    let fraudTelemetry = null;
+    let fraudTelemetry: any = null;
+    let behavioralAnalysis = null;
 
-    // Collect geolocation and user-agent telemetry for ALL failed attempts (for litigation purposes)
-    try {
-      const userAgent = req.headers.get('user-agent') || 'Unknown';
-      
-      // Fetch geolocation data from ipapi
-      const ipResponse = await fetch('https://ipapi.co/json/');
-      const ipData = await ipResponse.json();
-      
-      fraudTelemetry = {
-        user_agent: userAgent,
-        ip_address: ipData.ip,
-        country: ipData.country_name,
-        country_code: ipData.country_code,
-        region: ipData.region,
-        city: ipData.city,
-        postal: ipData.postal,
-        latitude: ipData.latitude,
-        longitude: ipData.longitude,
-        timezone: ipData.timezone,
-        org: ipData.org,
-        asn: ipData.asn,
-        session_failures: sameSessionFailures,
-        total_recent_failures: recentFailures,
-      };
-    } catch (error) {
-      console.error('Failed to collect geolocation telemetry:', error);
-      // Fallback to basic user-agent if geolocation fails
-      const userAgent = req.headers.get('user-agent') || 'Unknown';
-      fraudTelemetry = {
-        user_agent: userAgent,
-        session_failures: sameSessionFailures,
-        total_recent_failures: recentFailures,
-        geolocation_error: error instanceof Error ? error.message : 'Unknown error',
-      };
+    // Only collect geolocation telemetry after 2-3 failed attempts from same session
+    // This prevents false positives from users who simply forgot their password
+    if (sameSessionFailures >= 2) {
+      try {
+        const userAgent = req.headers.get('user-agent') || 'Unknown';
+        
+        // Fetch geolocation data from ipapi
+        const ipResponse = await fetch('https://ipapi.co/json/');
+        const ipData = await ipResponse.json();
+        
+        fraudTelemetry = {
+          user_agent: userAgent,
+          ip_address: ipData.ip,
+          country: ipData.country_name,
+          country_code: ipData.country_code,
+          region: ipData.region,
+          city: ipData.city,
+          postal: ipData.postal,
+          latitude: ipData.latitude,
+          longitude: ipData.longitude,
+          timezone: ipData.timezone,
+          org: ipData.org,
+          asn: ipData.asn,
+          session_failures: sameSessionFailures,
+          total_recent_failures: recentFailures,
+        };
+
+        // Run behavioral analysis if we have geolocation data
+        try {
+          const analysisResponse = await fetch(
+            `${Deno.env.get('SUPABASE_URL')}/functions/v1/analyze-behavior`,
+            {
+              method: 'POST',
+              headers: {
+                'Authorization': `Bearer ${Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')}`,
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify({ email, sessionId }),
+            }
+          );
+
+          if (analysisResponse.ok) {
+            behavioralAnalysis = await analysisResponse.json();
+            fraudTelemetry.behavioral_analysis = behavioralAnalysis;
+          }
+        } catch (analysisError) {
+          console.error('Behavioral analysis failed:', analysisError);
+        }
+      } catch (error) {
+        console.error('Failed to collect geolocation telemetry:', error);
+        // Fallback to basic user-agent if geolocation fails
+        const userAgent = req.headers.get('user-agent') || 'Unknown';
+        fraudTelemetry = {
+          user_agent: userAgent,
+          session_failures: sameSessionFailures,
+          total_recent_failures: recentFailures,
+          geolocation_error: error instanceof Error ? error.message : 'Unknown error',
+        };
+      }
     }
 
     // Record failed attempt with plain email and session_id

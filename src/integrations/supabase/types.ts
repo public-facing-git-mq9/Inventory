@@ -44,6 +44,39 @@ export type Database = {
         }
         Relationships: []
       }
+      behavioral_profiles: {
+        Row: {
+          created_at: string
+          field_transition_patterns: Json
+          id: string
+          last_updated: string
+          mean_focus_duration: number
+          obfuscated_owner: string | null
+          sample_size: number
+          std_dev_focus_duration: number
+        }
+        Insert: {
+          created_at?: string
+          field_transition_patterns?: Json
+          id?: string
+          last_updated?: string
+          mean_focus_duration: number
+          obfuscated_owner?: string | null
+          sample_size?: number
+          std_dev_focus_duration: number
+        }
+        Update: {
+          created_at?: string
+          field_transition_patterns?: Json
+          id?: string
+          last_updated?: string
+          mean_focus_duration?: number
+          obfuscated_owner?: string | null
+          sample_size?: number
+          std_dev_focus_duration?: number
+        }
+        Relationships: []
+      }
       focus_metrics: {
         Row: {
           "1": string
@@ -162,6 +195,10 @@ export type Database = {
     Functions: {
       check_item_ownership: { Args: { _item_id: string }; Returns: boolean }
       check_metric_ownership: { Args: { _metric_id: string }; Returns: boolean }
+      check_profile_ownership: {
+        Args: { _profile_id: string }
+        Returns: boolean
+      }
     }
     Enums: {
       item_category:

@@ -1,1 +1,4 @@
 project_id = "yxqcbfypijttwqkqiwrg"
+
+[functions.analyze-behavior]
+verify_jwt = false
