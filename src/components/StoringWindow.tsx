@@ -47,6 +47,7 @@ export default function StoringWindow({ userId }: StoringWindowProps) {
   const [stockLevel, setStockLevel] = useState<0 | 1>(1);
   const [loading, setLoading] = useState(true);
   const [updating, setUpdating] = useState(false);
+  const [selectedLocation, setSelectedLocation] = useState<string>('Unsorted');
   const { toast } = useToast();
 
   useFocusTracking({ page: 'storing', enabled: true });
@@ -262,6 +263,21 @@ export default function StoringWindow({ userId }: StoringWindowProps) {
     );
   }
 
+  // Get category emoji
+  const getCategoryEmoji = (category: string) => {
+    const categoryLower = category.toLowerCase();
+    if (categoryLower.includes('fruit')) return '🍎';
+    if (categoryLower.includes('vegetable') || categoryLower.includes('veggie')) return '🥕';
+    if (categoryLower.includes('dairy')) return '🥛';
+    if (categoryLower.includes('meat') || categoryLower.includes('protein')) return '🍖';
+    if (categoryLower.includes('grain') || categoryLower.includes('bread')) return '🍞';
+    if (categoryLower.includes('snack') || categoryLower.includes('sweet')) return '🍪';
+    if (categoryLower.includes('beverage') || categoryLower.includes('drink')) return '🥤';
+    if (categoryLower.includes('frozen')) return '🧊';
+    if (categoryLower.includes('canned')) return '🥫';
+    return '📦';
+  };
+
   // Organize items by location
   const unsortedItems = items.filter(item => !item.location);
   const sortedByLocation = items
@@ -272,6 +288,19 @@ export default function StoringWindow({ userId }: StoringWindowProps) {
       acc[loc].push(item);
       return acc;
     }, {} as Record<string, DecryptedItem[]>);
+
+  // Get all locations
+  const allLocations = ['Unsorted', ...Object.keys(sortedByLocation)];
+  
+  // Filter items based on selected location
+  const filteredItems = selectedLocation === 'Unsorted' 
+    ? unsortedItems 
+    : sortedByLocation[selectedLocation] || [];
+
+  // Auto-select: if no unsorted items, show all
+  const displayItems = selectedLocation === 'Unsorted' && unsortedItems.length === 0 
+    ? items 
+    : filteredItems;
 
   return (
     <Card className="h-full border-border/50 shadow-sm">
@@ -285,77 +314,76 @@ export default function StoringWindow({ userId }: StoringWindowProps) {
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {/* Items List */}
           <div className="space-y-3">
-            <h3 className="font-semibold mb-2">Storage Organization</h3>
-            <div className="space-y-4 max-h-96 overflow-y-auto">
+            {/* Horizontal Location Filter */}
+            <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-thin scrollbar-thumb-border scrollbar-track-transparent">
+              {allLocations.map((location) => {
+                const itemCount = location === 'Unsorted' ? unsortedItems.length : (sortedByLocation[location]?.length || 0);
+                return (
+                  <Button
+                    key={location}
+                    variant={selectedLocation === location ? 'default' : 'outline'}
+                    size="sm"
+                    onClick={() => setSelectedLocation(location)}
+                    className="whitespace-nowrap flex-shrink-0"
+                  >
+                    {location === 'Unsorted' ? '📋' : '📍'} {location} ({itemCount})
+                  </Button>
+                );
+              })}
+            </div>
+
+            <div className="space-y-2 max-h-96 overflow-y-auto">
               {items.length === 0 ? (
                 <p className="text-muted-foreground text-sm">
                   No items ready for storage. Mark items as obtained in the capture window.
                 </p>
+              ) : displayItems.length === 0 ? (
+                <p className="text-muted-foreground text-sm">
+                  No items in this location.
+                </p>
               ) : (
-                <>
-                  {/* Unsorted Items */}
-                  {unsortedItems.length > 0 && (
-                    <div className="space-y-2">
-                      <h4 className="text-sm font-medium text-warning">Unsorted ({unsortedItems.length})</h4>
-                      {unsortedItems.map((item) => (
-                        <div
-                          key={item.id}
-                          className={`p-3 bg-card border border-warning/30 rounded-lg cursor-pointer hover:bg-accent/5 transition-colors ${
-                            selectedItem?.id === item.id ? 'ring-2 ring-primary' : ''
+                displayItems.map((item) => (
+                  <div
+                    key={item.id}
+                    className={`p-3 bg-card border ${
+                      selectedLocation === 'Unsorted' && !item.location 
+                        ? 'border-warning/30' 
+                        : 'border-border'
+                    } rounded-lg cursor-pointer hover:bg-accent/5 transition-colors ${
+                      selectedItem?.id === item.id ? 'ring-2 ring-primary' : ''
+                    }`}
+                    onClick={() => selectItem(item)}
+                  >
+                    <p className="font-medium flex items-center gap-2">
+                      <span>{getCategoryEmoji(item.category)}</span>
+                      {item.itemName}
+                    </p>
+                    <p className="text-sm text-muted-foreground">
+                      {item.amount} • {item.category}
+                    </p>
+                    {item.stock_level !== null && (
+                      <div className="flex items-center gap-1 mt-1">
+                        <span
+                          className={`h-2 w-2 rounded-full ${
+                            item.stock_level === 1 ? 'bg-success' : 'bg-warning'
                           }`}
-                          onClick={() => selectItem(item)}
-                        >
-                          <p className="font-medium">{item.itemName}</p>
-                          <p className="text-sm text-muted-foreground">
-                            {item.amount} • {item.category}
-                          </p>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-
-                  {/* Sorted by Location */}
-                  {Object.entries(sortedByLocation).map(([location, locationItems]) => (
-                    <div key={location} className="space-y-2">
-                      <h4 className="text-sm font-medium">📍 {location} ({locationItems.length})</h4>
-                      {locationItems.map((item) => (
-                        <div
-                          key={item.id}
-                          className={`p-3 bg-card border border-border rounded-lg cursor-pointer hover:bg-accent/5 transition-colors ${
-                            selectedItem?.id === item.id ? 'ring-2 ring-primary' : ''
-                          }`}
-                          onClick={() => selectItem(item)}
-                        >
-                          <p className="font-medium">{item.itemName}</p>
-                          <p className="text-sm text-muted-foreground">
-                            {item.amount} • {item.category}
-                          </p>
-                          {item.stock_level !== null && (
-                            <div className="flex items-center gap-1 mt-1">
-                              <span
-                                className={`h-2 w-2 rounded-full ${
-                                  item.stock_level === 1 ? 'bg-success' : 'bg-warning'
-                                }`}
-                              />
-                              <span className="text-xs text-muted-foreground">
-                                {item.stock_level === 1 ? 'Full' : 'Low'}
-                              </span>
-                            </div>
-                          )}
-                          {item.expiry_date && (
-                            <p className="text-xs text-warning flex items-center gap-1 mt-1">
-                              <Calendar className="h-3 w-3" />
-                              Expires: {format(new Date(item.expiry_date), 'MMM dd, yyyy')}
-                            </p>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  ))}
-                  </>
-                )}
-              </div>
+                        />
+                        <span className="text-xs text-muted-foreground">
+                          {item.stock_level === 1 ? 'Full' : 'Low'}
+                        </span>
+                      </div>
+                    )}
+                    {item.expiry_date && (
+                      <p className="text-xs text-warning flex items-center gap-1 mt-1">
+                        <Calendar className="h-3 w-3" />
+                        Expires: {format(new Date(item.expiry_date), 'MMM dd, yyyy')}
+                      </p>
+                    )}
+                  </div>
+                ))
+              )}
             </div>
+          </div>
 
           {/* Update Form */}
           <div className="space-y-4">
