@@ -65,15 +65,27 @@ export default function CaptureWindow({ userId }: CaptureWindowProps) {
 
   const loadCapturedItems = async () => {
     try {
+      console.log('[CaptureWindow] Starting to load items...');
       const encryptionKey = await retrieveEncryptionKey(userId);
       const passwordKey = await retrievePasswordKey(userId);
       
+      console.log('[CaptureWindow] Encryption key exists:', !!encryptionKey);
+      console.log('[CaptureWindow] Password key exists:', !!passwordKey);
+      
       if (!encryptionKey) {
+        console.warn('[CaptureWindow] No encryption key found - user may need to log out and back in');
+        toast({
+          title: 'Session Error',
+          description: 'Please log out and log back in to continue',
+          variant: 'destructive',
+        });
         setLoading(false);
         return;
       }
 
-      const { id: batchId } = getOrCreatePendingBatch();
+      const { id: batchId, hash } = getOrCreatePendingBatch();
+      console.log('[CaptureWindow] Batch ID:', batchId);
+      console.log('[CaptureWindow] Batch hash:', hash);
 
       const { data, error } = await supabase
         .from('inventory_items')
@@ -82,31 +94,55 @@ export default function CaptureWindow({ userId }: CaptureWindowProps) {
         .eq('obtained', false)
         .order('created_at', { ascending: false });
 
-      if (error) throw error;
+      console.log('[CaptureWindow] Query result - items count:', data?.length || 0);
+      if (error) {
+        console.error('[CaptureWindow] Database error:', error);
+        throw error;
+      }
 
+      if (!data || data.length === 0) {
+        console.log('[CaptureWindow] No items found for this batch');
+        setDatabaseItems([]);
+        setLoading(false);
+        return;
+      }
+
+      console.log('[CaptureWindow] Starting decryption of', data.length, 'items...');
       const decrypted = await Promise.all(
-        (data || []).map(async (item) => {
-          const decryptedData = await decryptData(
-            item.encrypted_data,
-            item.encryption_iv,
-            encryptionKey,
-            passwordKey || undefined,
-            item.password_iv || undefined
-          );
-          const parsed = JSON.parse(decryptedData);
+        (data || []).map(async (item, index) => {
+          try {
+            console.log(`[CaptureWindow] Decrypting item ${index + 1}/${data.length}`);
+            const decryptedData = await decryptData(
+              item.encrypted_data,
+              item.encryption_iv,
+              encryptionKey,
+              passwordKey || undefined,
+              item.password_iv || undefined
+            );
+            const parsed = JSON.parse(decryptedData);
 
-          return {
-            ...item,
-            itemName: parsed.itemName,
-            amount: parsed.amount,
-            category: parsed.category,
-          };
+            return {
+              ...item,
+              itemName: parsed.itemName,
+              amount: parsed.amount,
+              category: parsed.category,
+            };
+          } catch (decryptError: any) {
+            console.error(`[CaptureWindow] Failed to decrypt item ${item.id}:`, decryptError);
+            throw new Error(`Decryption failed for item ${index + 1}: ${decryptError.message}`);
+          }
         })
       );
 
+      console.log('[CaptureWindow] Successfully decrypted all items');
       setDatabaseItems(decrypted);
     } catch (error: any) {
       console.error('[CaptureWindow] Load error:', error);
+      toast({
+        title: 'Error Loading Items',
+        description: error.message || 'Failed to load captured items. You may need to log out and back in.',
+        variant: 'destructive',
+      });
     } finally {
       setLoading(false);
     }
