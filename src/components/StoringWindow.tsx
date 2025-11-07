@@ -1,0 +1,320 @@
+import { useEffect, useState } from 'react';
+import { supabase } from '@/integrations/supabase/client';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Switch } from '@/components/ui/switch';
+import { useToast } from '@/hooks/use-toast';
+import { locationSchema } from '@/lib/validation';
+import { decryptData, encryptData, retrieveEncryptionKey } from '@/lib/encryption';
+import { Package, Calendar, AlertCircle } from 'lucide-react';
+import { useFocusTracking } from '@/hooks/useFocusTracking';
+import { format } from 'date-fns';
+
+interface InventoryItem {
+  id: string;
+  encrypted_data: string;
+  encryption_iv: string;
+  encrypted_location: string | null;
+  location_iv: string | null;
+  has_expiration: boolean | null;
+  expiry_date: string | null;
+  stock_level: number | null;
+  obtained: boolean;
+}
+
+interface DecryptedItem extends InventoryItem {
+  itemName: string;
+  amount: string;
+  category: string;
+  location?: string;
+}
+
+interface StoringWindowProps {
+  userId: string;
+}
+
+export default function StoringWindow({ userId }: StoringWindowProps) {
+  const [items, setItems] = useState<DecryptedItem[]>([]);
+  const [selectedItem, setSelectedItem] = useState<DecryptedItem | null>(null);
+  const [location, setLocation] = useState('');
+  const [hasExpiration, setHasExpiration] = useState(false);
+  const [expiryDate, setExpiryDate] = useState('');
+  const [stockLevel, setStockLevel] = useState<0 | 1>(1);
+  const [loading, setLoading] = useState(true);
+  const [updating, setUpdating] = useState(false);
+  const { toast } = useToast();
+
+  useFocusTracking({ page: 'storing', userId, enabled: true });
+
+  useEffect(() => {
+    loadItems();
+  }, [userId]);
+
+  const loadItems = async () => {
+    try {
+      const encryptionKey = await retrieveEncryptionKey(userId);
+      if (!encryptionKey) {
+        throw new Error('Encryption key not found');
+      }
+
+      const { data, error } = await supabase
+        .from('inventory_items')
+        .select('*')
+        .eq('user_id', userId)
+        .eq('obtained', true)
+        .order('created_at', { ascending: false });
+
+      if (error) throw error;
+
+      const decrypted = await Promise.all(
+        (data || []).map(async (item) => {
+          const decryptedData = await decryptData(
+            item.encrypted_data,
+            item.encryption_iv,
+            encryptionKey
+          );
+          const parsed = JSON.parse(decryptedData);
+
+          let location = undefined;
+          if (item.encrypted_location && item.location_iv) {
+            location = await decryptData(item.encrypted_location, item.location_iv, encryptionKey);
+          }
+
+          return {
+            ...item,
+            itemName: parsed.itemName,
+            amount: parsed.amount,
+            category: parsed.category,
+            location,
+          };
+        })
+      );
+
+      setItems(decrypted);
+    } catch (error: any) {
+      toast({
+        title: 'Load Error',
+        description: error.message,
+        variant: 'destructive',
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const selectItem = (item: DecryptedItem) => {
+    setSelectedItem(item);
+    setLocation(item.location || '');
+    setHasExpiration(item.has_expiration || false);
+    setExpiryDate(item.expiry_date || '');
+    setStockLevel(item.stock_level === 0 ? 0 : 1);
+  };
+
+  const updateItem = async () => {
+    if (!selectedItem) return;
+
+    const validation = locationSchema.safeParse(location);
+    if (!validation.success) {
+      toast({
+        title: 'Validation Error',
+        description: validation.error.errors[0].message,
+        variant: 'destructive',
+      });
+      return;
+    }
+
+    setUpdating(true);
+
+    try {
+      const encryptionKey = await retrieveEncryptionKey(userId);
+      if (!encryptionKey) {
+        throw new Error('Encryption key not found');
+      }
+
+      const { encrypted, iv } = await encryptData(location, encryptionKey);
+
+      const { error } = await supabase
+        .from('inventory_items')
+        .update({
+          encrypted_location: encrypted,
+          location_iv: iv,
+          has_expiration: hasExpiration,
+          expiry_date: hasExpiration ? expiryDate : null,
+          stock_level: stockLevel,
+        })
+        .eq('id', selectedItem.id);
+
+      if (error) throw error;
+
+      toast({
+        title: 'Success!',
+        description: 'Storage information updated',
+      });
+
+      loadItems();
+      setSelectedItem(null);
+    } catch (error: any) {
+      toast({
+        title: 'Update Error',
+        description: error.message,
+        variant: 'destructive',
+      });
+    } finally {
+      setUpdating(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <Card className="h-full border-border/50 shadow-sm">
+        <CardContent className="flex items-center justify-center h-full">
+          <p className="text-muted-foreground">Loading items...</p>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <Card className="h-full border-border/50 shadow-sm">
+      <CardHeader className="border-b border-border/50">
+        <CardTitle className="flex items-center gap-2">
+          <Package className="h-5 w-5 text-accent" />
+          Storage Management
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="pt-6">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {/* Items List */}
+          <div className="space-y-3">
+            <h3 className="font-semibold mb-2">Obtained Items ({items.length})</h3>
+            <div className="space-y-2 max-h-96 overflow-y-auto">
+              {items.length === 0 ? (
+                <p className="text-muted-foreground text-sm">
+                  No items ready for storage. Mark items as obtained in the capture window.
+                </p>
+              ) : (
+                items.map((item) => (
+                  <div
+                    key={item.id}
+                    className={`p-3 bg-card border border-border rounded-lg cursor-pointer hover:bg-accent/5 transition-colors ${
+                      selectedItem?.id === item.id ? 'ring-2 ring-primary' : ''
+                    }`}
+                    onClick={() => selectItem(item)}
+                  >
+                    <p className="font-medium">{item.itemName}</p>
+                    <p className="text-sm text-muted-foreground">
+                      {item.amount} • {item.category}
+                    </p>
+                    {item.location && (
+                      <p className="text-xs text-muted-foreground mt-1">📍 {item.location}</p>
+                    )}
+                    {item.stock_level !== null && (
+                      <div className="flex items-center gap-1 mt-1">
+                        <span
+                          className={`h-2 w-2 rounded-full ${
+                            item.stock_level === 1 ? 'bg-success' : 'bg-warning'
+                          }`}
+                        />
+                        <span className="text-xs text-muted-foreground">
+                          {item.stock_level === 1 ? 'Full' : 'Low'}
+                        </span>
+                      </div>
+                    )}
+                    {item.expiry_date && (
+                      <p className="text-xs text-warning flex items-center gap-1 mt-1">
+                        <Calendar className="h-3 w-3" />
+                        Expires: {format(new Date(item.expiry_date), 'MMM dd, yyyy')}
+                      </p>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+
+          {/* Update Form */}
+          <div className="space-y-4">
+            {selectedItem ? (
+              <>
+                <div className="p-3 bg-muted/30 rounded-lg">
+                  <p className="font-semibold">{selectedItem.itemName}</p>
+                  <p className="text-sm text-muted-foreground">
+                    {selectedItem.amount} • {selectedItem.category}
+                  </p>
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="location">Storage Location</Label>
+                  <Input
+                    id="location"
+                    value={location}
+                    onChange={(e) => setLocation(e.target.value)}
+                    placeholder="e.g., Shelf A3"
+                    data-field-name="location"
+                  />
+                </div>
+
+                <div className="flex items-center space-x-2">
+                  <Switch
+                    id="expiration"
+                    checked={hasExpiration}
+                    onCheckedChange={setHasExpiration}
+                  />
+                  <Label htmlFor="expiration" className="cursor-pointer">
+                    Has Expiration Date
+                  </Label>
+                </div>
+
+                {hasExpiration && (
+                  <div className="space-y-2">
+                    <Label htmlFor="expiryDate">Expiry Date</Label>
+                    <Input
+                      id="expiryDate"
+                      type="date"
+                      value={expiryDate}
+                      onChange={(e) => setExpiryDate(e.target.value)}
+                      data-field-name="expiry_date"
+                    />
+                  </div>
+                )}
+
+                <div className="space-y-2">
+                  <Label htmlFor="stockLevel">Stock Level</Label>
+                  <div className="flex gap-2">
+                    <Button
+                      variant={stockLevel === 1 ? 'default' : 'outline'}
+                      onClick={() => setStockLevel(1)}
+                      className="flex-1"
+                    >
+                      Full
+                    </Button>
+                    <Button
+                      variant={stockLevel === 0 ? 'default' : 'outline'}
+                      onClick={() => setStockLevel(0)}
+                      className="flex-1"
+                    >
+                      Low
+                    </Button>
+                  </div>
+                </div>
+
+                <Button onClick={updateItem} disabled={updating} className="w-full">
+                  {updating ? 'Updating...' : 'Update Storage Info'}
+                </Button>
+              </>
+            ) : (
+              <div className="flex flex-col items-center justify-center h-full text-center p-6">
+                <AlertCircle className="h-12 w-12 text-muted-foreground mb-3" />
+                <p className="text-muted-foreground">
+                  Select an item from the list to update storage information
+                </p>
+              </div>
+            )}
+          </div>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
