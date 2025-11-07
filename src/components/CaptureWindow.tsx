@@ -180,6 +180,8 @@ export default function CaptureWindow({ userId }: CaptureWindowProps) {
 
   const markAsObtained = async (itemId: string) => {
     try {
+      console.log('[CaptureWindow] Marking item as obtained:', itemId);
+      
       const { error } = await supabase
         .from('inventory_items')
         .update({ obtained: true })
@@ -188,13 +190,22 @@ export default function CaptureWindow({ userId }: CaptureWindowProps) {
       if (error) throw error;
 
       // Get the unsorted batch to move item to
-      const { id: unsortedBatchId } = getOrCreateUnsortedBatch();
+      const { id: unsortedBatchId, hash } = getOrCreateUnsortedBatch();
+      console.log('[CaptureWindow] Moving item to unsorted batch:', unsortedBatchId);
+      console.log('[CaptureWindow] Unsorted batch hash:', hash);
       
       // Update item to unsorted batch
-      await supabase
+      const { error: updateError } = await supabase
         .from('inventory_items')
         .update({ batch_id: unsortedBatchId })
         .eq('id', itemId);
+
+      if (updateError) {
+        console.error('[CaptureWindow] Error updating batch_id:', updateError);
+        throw updateError;
+      }
+      
+      console.log('[CaptureWindow] Successfully moved item to unsorted batch');
 
       toast({
         title: 'Item Obtained',

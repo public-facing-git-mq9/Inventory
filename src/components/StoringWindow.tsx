@@ -57,14 +57,20 @@ export default function StoringWindow({ userId }: StoringWindowProps) {
 
   const loadItems = async () => {
     try {
+      console.log('[StoringWindow] Starting to load items...');
       const encryptionKey = await retrieveEncryptionKey(userId);
       const passwordKey = await retrievePasswordKey(userId);
+      
+      console.log('[StoringWindow] Encryption key exists:', !!encryptionKey);
+      console.log('[StoringWindow] Password key exists:', !!passwordKey);
       
       if (!encryptionKey) {
         throw new Error('Encryption key not found');
       }
 
-      const { id: batchId } = getOrCreateUnsortedBatch();
+      const { id: batchId, hash } = getOrCreateUnsortedBatch();
+      console.log('[StoringWindow] Unsorted Batch ID:', batchId);
+      console.log('[StoringWindow] Unsorted Batch hash:', hash);
 
       const { data, error } = await supabase
         .from('inventory_items')
@@ -72,6 +78,11 @@ export default function StoringWindow({ userId }: StoringWindowProps) {
         .eq('batch_id', batchId)
         .eq('obtained', true)
         .order('created_at', { ascending: false });
+
+      console.log('[StoringWindow] Query result - items count:', data?.length || 0);
+      if (error) {
+        console.error('[StoringWindow] Database error:', error);
+      }
 
       if (error) throw error;
 
