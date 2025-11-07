@@ -221,7 +221,21 @@ export default function StoringWindow({ userId }: StoringWindowProps) {
         passwordKey || undefined
       );
 
-      const { data: updatedItem, error } = await supabase
+      // Generate new obfuscated owner with current timestamp
+      const timestamp = Date.now();
+      function obfuscateUserIdSimple(userId: string, timestamp: number): string {
+        const seed = timestamp;
+        let obfuscated = '';
+        for (let i = 0; i < userId.length; i++) {
+          const char = userId.charCodeAt(i);
+          const offset = (seed >> (i % 16)) & 0xFF;
+          obfuscated += String.fromCharCode(char ^ offset);
+        }
+        return btoa(obfuscated);
+      }
+      const obfuscatedOwner = obfuscateUserIdSimple(userId, timestamp);
+
+      const { error } = await supabase
         .from('inventory_items')
         .update({
           encrypted_location: encrypted,
@@ -230,24 +244,11 @@ export default function StoringWindow({ userId }: StoringWindowProps) {
           has_expiration: hasExpiration,
           expiry_date: hasExpiration ? expiryDate : null,
           stock_level: stockLevel,
+          obfuscated_owner: obfuscatedOwner,
         })
-        .eq('id', selectedItem.id)
-        .select('id, created_at, updated_at')
-        .single();
+        .eq('id', selectedItem.id);
 
       if (error) throw error;
-      if (!updatedItem) throw new Error('Failed to update item');
-
-      // Update obfuscated owner with new timestamp
-      const { obfuscateUserId } = await import('@/lib/obfuscation');
-      const obfuscatedOwner = obfuscateUserId(userId, updatedItem.created_at, updatedItem.updated_at);
-
-      const { error: ownerError } = await supabase
-        .from('inventory_items')
-        .update({ obfuscated_owner: obfuscatedOwner })
-        .eq('id', updatedItem.id);
-
-      if (ownerError) throw ownerError;
 
       toast({
         title: 'Success!',

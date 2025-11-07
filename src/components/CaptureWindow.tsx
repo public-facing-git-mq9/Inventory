@@ -345,45 +345,47 @@ export default function CaptureWindow({ userId }: CaptureWindowProps) {
         })
       );
 
-      console.log('[CaptureWindow] All items encrypted, inserting to database...');
+      console.log('[CaptureWindow] All items encrypted, preparing obfuscated owners...');
       console.log('[CaptureWindow] Insert data count:', insertData.length);
 
-      const { data: insertResult, error } = await supabase
-        .from('inventory_items')
-        .insert(insertData)
-        .select('id, created_at, updated_at');
+      // Generate obfuscated owner for each item BEFORE insert
+      const { obfuscateUserId } = await import('@/lib/obfuscation');
+      const timestamp = Date.now();
+      
+      // Simple obfuscation using current timestamp as seed
+      function obfuscateUserIdSimple(userId: string, timestamp: number): string {
+        const seed = timestamp;
+        let obfuscated = '';
+        for (let i = 0; i < userId.length; i++) {
+          const char = userId.charCodeAt(i);
+          const offset = (seed >> (i % 16)) & 0xFF;
+          obfuscated += String.fromCharCode(char ^ offset);
+        }
+        return btoa(obfuscated);
+      }
 
-      console.log('[CaptureWindow] Database response:', { insertResult, error });
+      const obfuscatedOwner = obfuscateUserIdSimple(userId, timestamp);
+
+      // Add obfuscated_owner to all items
+      const itemsWithOwner = insertData.map(item => ({
+        ...item,
+        obfuscated_owner: obfuscatedOwner
+      }));
+
+      console.log('[CaptureWindow] Inserting to database with obfuscated owners...');
+
+      const { error } = await supabase
+        .from('inventory_items')
+        .insert(itemsWithOwner);
+
+      console.log('[CaptureWindow] Database response:', { error });
 
       if (error) {
         console.error('[CaptureWindow] Database insert error:', error);
         throw error;
       }
 
-      if (!insertResult || insertResult.length === 0) {
-        throw new Error('No items were inserted');
-      }
-
-      console.log('[CaptureWindow] Successfully inserted items, updating obfuscated owners...');
-
-      // Update each item with obfuscated owner
-      const { obfuscateUserId } = await import('@/lib/obfuscation');
-      const updatePromises = insertResult.map(async (item) => {
-        const obfuscatedOwner = obfuscateUserId(userId, item.created_at, item.updated_at);
-        return supabase
-          .from('inventory_items')
-          .update({ obfuscated_owner: obfuscatedOwner })
-          .eq('id', item.id);
-      });
-
-      const updateResults = await Promise.all(updatePromises);
-      const updateError = updateResults.find(r => r.error);
-      if (updateError?.error) {
-        console.error('[CaptureWindow] Error updating obfuscated owners:', updateError.error);
-        throw updateError.error;
-      }
-
-      console.log('[CaptureWindow] Successfully set obfuscated owners');
+      console.log('[CaptureWindow] Successfully inserted items with obfuscated owners');
 
       toast({
         title: 'Success!',
