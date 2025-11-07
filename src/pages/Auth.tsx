@@ -79,9 +79,6 @@ export default function Auth() {
           storeEncryptionKey(keyData, data.user.id);
           storePasswordKey(passwordKeyData, data.user.id);
 
-          // Record successful attempt
-          await recordAuthAttempt(email, 'login', true);
-
           toast({
             title: 'Welcome back!',
             description: 'Successfully logged in.',
@@ -121,8 +118,6 @@ export default function Auth() {
           storeEncryptionKey(keyData, data.user.id);
           storePasswordKey(passwordKeyData, data.user.id);
 
-          await recordAuthAttempt(email, 'signup', true);
-
           toast({
             title: 'Account created!',
             description: 'Welcome to Secure Inventory.',
@@ -143,6 +138,9 @@ export default function Auth() {
   };
 
   const recordAuthAttempt = async (email: string, type: string, success: boolean) => {
+    // Only record failed attempts
+    if (success) return;
+    
     try {
       await supabase.functions.invoke('track-auth-attempt', {
         body: { 
@@ -153,7 +151,7 @@ export default function Auth() {
         },
       });
     } catch (error) {
-      console.error('Failed to record auth attempt:', error);
+      // Silently fail - auth attempt tracking is non-critical
     }
   };
 

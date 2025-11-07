@@ -14,6 +14,13 @@ serve(async (req) => {
   try {
     const { email, attemptType, success, sessionId } = await req.json();
     
+    // Only log failed attempts
+    if (success === true) {
+      return new Response(JSON.stringify({ success: true, message: 'Success attempts not logged' }), {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
     // Input validation
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!email || typeof email !== 'string' || !emailRegex.test(email) || email.length > 255) {
@@ -51,18 +58,11 @@ serve(async (req) => {
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
     );
 
-    // Hash email
-    const encoder = new TextEncoder();
-    const emailData = encoder.encode(email);
-    const hashBuffer = await crypto.subtle.digest('SHA-256', emailData);
-    const hashArray = Array.from(new Uint8Array(hashBuffer));
-    const emailHash = hashArray.map((b) => b.toString(16).padStart(2, '0')).join('');
-
-    // Check recent failures for this email hash AND session
+    // Check recent failures for this email AND session
     const { data: recentAttempts } = await supabase
       .from('auth_attempts')
       .select('success, session_id')
-      .eq('email_hash', emailHash)
+      .eq('email', email)
       .gte('created_at', new Date(Date.now() - 3600000).toISOString()) // Last hour
       .order('created_at', { ascending: false })
       .limit(10);
@@ -76,29 +76,26 @@ serve(async (req) => {
 
     let fraudTelemetry = null;
 
-    // Collect fraud telemetry after 3+ failures OR 2+ failures from same session
-    if (!success && (recentFailures >= 3 || sameSessionFailures >= 2)) {
+    // Collect fraud telemetry (user-agent details) after 3+ failures OR 2+ failures from same session
+    if (recentFailures >= 3 || sameSessionFailures >= 2) {
       try {
-        const ipResponse = await fetch('https://ipapi.co/json/');
-        const ipData = await ipResponse.json();
-
+        const userAgent = req.headers.get('user-agent') || 'Unknown';
+        
         fraudTelemetry = {
-          country: ipData.country_name,
-          region: ipData.region,
-          city: ipData.city,
-          timezone: ipData.timezone,
+          user_agent: userAgent,
           session_failures: sameSessionFailures,
+          total_recent_failures: recentFailures,
         };
       } catch (error) {
         console.error('Failed to collect fraud telemetry:', error);
       }
     }
 
-    // Record attempt with hashed email and session_id
+    // Record failed attempt with plain email and session_id
     await supabase.from('auth_attempts').insert({
-      email_hash: emailHash,
+      email: email,
       attempt_type: attemptType,
-      success,
+      success: false,
       session_id: sessionId,
       fraud_telemetry: fraudTelemetry,
     });

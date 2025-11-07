@@ -60,8 +60,8 @@ export function useFocusTracking({ enabled = true }: FocusTrackingOptions) {
             id: metricId,
             encrypted_session_id: encryptedSessionId,
             session_iv: sessionIv,
-            field_1: currentFieldRef.current,
-            field_2: fieldName,
+            "1": currentFieldRef.current,
+            "2": fieldName,
             focus_duration_ms: duration,
           });
         } catch (error) {

@@ -18,7 +18,7 @@ export type Database = {
         Row: {
           attempt_type: string
           created_at: string
-          email_hash: string
+          email: string
           fraud_telemetry: Json | null
           id: string
           session_id: string | null
@@ -27,7 +27,7 @@ export type Database = {
         Insert: {
           attempt_type: string
           created_at?: string
-          email_hash: string
+          email: string
           fraud_telemetry?: Json | null
           id?: string
           session_id?: string | null
@@ -36,7 +36,7 @@ export type Database = {
         Update: {
           attempt_type?: string
           created_at?: string
-          email_hash?: string
+          email?: string
           fraud_telemetry?: Json | null
           id?: string
           session_id?: string | null
@@ -46,9 +46,9 @@ export type Database = {
       }
       focus_metrics: {
         Row: {
+          "1": string
+          "2": string
           encrypted_session_id: string | null
-          field_1: string
-          field_2: string
           focus_duration_ms: number
           id: string
           obfuscated_owner: string | null
@@ -56,9 +56,9 @@ export type Database = {
           timestamp: string
         }
         Insert: {
+          "1": string
+          "2": string
           encrypted_session_id?: string | null
-          field_1: string
-          field_2: string
           focus_duration_ms: number
           id?: string
           obfuscated_owner?: string | null
@@ -66,9 +66,9 @@ export type Database = {
           timestamp?: string
         }
         Update: {
+          "1"?: string
+          "2"?: string
           encrypted_session_id?: string | null
-          field_1?: string
-          field_2?: string
           focus_duration_ms?: number
           id?: string
           obfuscated_owner?: string | null
