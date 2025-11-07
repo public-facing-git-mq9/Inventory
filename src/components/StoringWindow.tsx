@@ -11,6 +11,7 @@ import { decryptData, encryptData, retrieveEncryptionKey, retrievePasswordKey } 
 import { Package, Calendar, AlertCircle } from 'lucide-react';
 import { useFocusTracking } from '@/hooks/useFocusTracking';
 import { format } from 'date-fns';
+import { getOrCreateUnsortedBatch, getBatchByType } from '@/lib/batchManager';
 
 interface InventoryItem {
   id: string;
@@ -63,10 +64,12 @@ export default function StoringWindow({ userId }: StoringWindowProps) {
         throw new Error('Encryption key not found');
       }
 
+      const { id: batchId } = getOrCreateUnsortedBatch();
+
       const { data, error } = await supabase
         .from('inventory_items')
         .select('*')
-        .eq('user_id', userId)
+        .eq('batch_id', batchId)
         .eq('obtained', true)
         .order('created_at', { ascending: false });
 
@@ -197,6 +200,17 @@ export default function StoringWindow({ userId }: StoringWindowProps) {
     );
   }
 
+  // Organize items by location
+  const unsortedItems = items.filter(item => !item.location);
+  const sortedByLocation = items
+    .filter(item => item.location)
+    .reduce((acc, item) => {
+      const loc = item.location!;
+      if (!acc[loc]) acc[loc] = [];
+      acc[loc].push(item);
+      return acc;
+    }, {} as Record<string, DecryptedItem[]>);
+
   return (
     <Card className="h-full border-border/50 shadow-sm">
       <CardHeader className="border-b border-border/50">
@@ -209,51 +223,77 @@ export default function StoringWindow({ userId }: StoringWindowProps) {
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {/* Items List */}
           <div className="space-y-3">
-            <h3 className="font-semibold mb-2">Obtained Items ({items.length})</h3>
-            <div className="space-y-2 max-h-96 overflow-y-auto">
+            <h3 className="font-semibold mb-2">Storage Organization</h3>
+            <div className="space-y-4 max-h-96 overflow-y-auto">
               {items.length === 0 ? (
                 <p className="text-muted-foreground text-sm">
                   No items ready for storage. Mark items as obtained in the capture window.
                 </p>
               ) : (
-                items.map((item) => (
-                  <div
-                    key={item.id}
-                    className={`p-3 bg-card border border-border rounded-lg cursor-pointer hover:bg-accent/5 transition-colors ${
-                      selectedItem?.id === item.id ? 'ring-2 ring-primary' : ''
-                    }`}
-                    onClick={() => selectItem(item)}
-                  >
-                    <p className="font-medium">{item.itemName}</p>
-                    <p className="text-sm text-muted-foreground">
-                      {item.amount} • {item.category}
-                    </p>
-                    {item.location && (
-                      <p className="text-xs text-muted-foreground mt-1">📍 {item.location}</p>
-                    )}
-                    {item.stock_level !== null && (
-                      <div className="flex items-center gap-1 mt-1">
-                        <span
-                          className={`h-2 w-2 rounded-full ${
-                            item.stock_level === 1 ? 'bg-success' : 'bg-warning'
+                <>
+                  {/* Unsorted Items */}
+                  {unsortedItems.length > 0 && (
+                    <div className="space-y-2">
+                      <h4 className="text-sm font-medium text-warning">Unsorted ({unsortedItems.length})</h4>
+                      {unsortedItems.map((item) => (
+                        <div
+                          key={item.id}
+                          className={`p-3 bg-card border border-warning/30 rounded-lg cursor-pointer hover:bg-accent/5 transition-colors ${
+                            selectedItem?.id === item.id ? 'ring-2 ring-primary' : ''
                           }`}
-                        />
-                        <span className="text-xs text-muted-foreground">
-                          {item.stock_level === 1 ? 'Full' : 'Low'}
-                        </span>
-                      </div>
-                    )}
-                    {item.expiry_date && (
-                      <p className="text-xs text-warning flex items-center gap-1 mt-1">
-                        <Calendar className="h-3 w-3" />
-                        Expires: {format(new Date(item.expiry_date), 'MMM dd, yyyy')}
-                      </p>
-                    )}
-                  </div>
-                ))
-              )}
+                          onClick={() => selectItem(item)}
+                        >
+                          <p className="font-medium">{item.itemName}</p>
+                          <p className="text-sm text-muted-foreground">
+                            {item.amount} • {item.category}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Sorted by Location */}
+                  {Object.entries(sortedByLocation).map(([location, locationItems]) => (
+                    <div key={location} className="space-y-2">
+                      <h4 className="text-sm font-medium">📍 {location} ({locationItems.length})</h4>
+                      {locationItems.map((item) => (
+                        <div
+                          key={item.id}
+                          className={`p-3 bg-card border border-border rounded-lg cursor-pointer hover:bg-accent/5 transition-colors ${
+                            selectedItem?.id === item.id ? 'ring-2 ring-primary' : ''
+                          }`}
+                          onClick={() => selectItem(item)}
+                        >
+                          <p className="font-medium">{item.itemName}</p>
+                          <p className="text-sm text-muted-foreground">
+                            {item.amount} • {item.category}
+                          </p>
+                          {item.stock_level !== null && (
+                            <div className="flex items-center gap-1 mt-1">
+                              <span
+                                className={`h-2 w-2 rounded-full ${
+                                  item.stock_level === 1 ? 'bg-success' : 'bg-warning'
+                                }`}
+                              />
+                              <span className="text-xs text-muted-foreground">
+                                {item.stock_level === 1 ? 'Full' : 'Low'}
+                              </span>
+                            </div>
+                          )}
+                          {item.expiry_date && (
+                            <p className="text-xs text-warning flex items-center gap-1 mt-1">
+                              <Calendar className="h-3 w-3" />
+                              Expires: {format(new Date(item.expiry_date), 'MMM dd, yyyy')}
+                            </p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  ))}
+                  </>
+                )}
+              </div>
             </div>
-          </div>
 
           {/* Update Form */}
           <div className="space-y-4">

@@ -76,6 +76,7 @@ export type Database = {
       }
       inventory_items: {
         Row: {
+          batch_id: string
           created_at: string
           crossed_out: boolean
           encrypted_data: string
@@ -90,9 +91,9 @@ export type Database = {
           password_iv: string | null
           stock_level: number | null
           updated_at: string
-          user_id: string
         }
         Insert: {
+          batch_id?: string
           created_at?: string
           crossed_out?: boolean
           encrypted_data: string
@@ -107,9 +108,9 @@ export type Database = {
           password_iv?: string | null
           stock_level?: number | null
           updated_at?: string
-          user_id: string
         }
         Update: {
+          batch_id?: string
           created_at?: string
           crossed_out?: boolean
           encrypted_data?: string
@@ -124,17 +125,8 @@ export type Database = {
           password_iv?: string | null
           stock_level?: number | null
           updated_at?: string
-          user_id?: string
         }
-        Relationships: [
-          {
-            foreignKeyName: "inventory_items_user_id_fkey"
-            columns: ["user_id"]
-            isOneToOne: false
-            referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          },
-        ]
+        Relationships: []
       }
       profiles: {
         Row: {

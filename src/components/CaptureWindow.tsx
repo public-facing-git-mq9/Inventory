@@ -17,6 +17,7 @@ import { captureItemSchema, categories, type ItemCategory } from '@/lib/validati
 import { encryptData, retrieveEncryptionKey, retrievePasswordKey } from '@/lib/encryption';
 import { Plus, Check, X } from 'lucide-react';
 import { useFocusTracking } from '@/hooks/useFocusTracking';
+import { getOrCreatePendingBatch, getOrCreateUnsortedBatch, hasMaxBatches, hasUnsortedItems } from '@/lib/batchManager';
 
 interface PendingItem {
   id: string;
@@ -72,10 +73,12 @@ export default function CaptureWindow({ userId }: CaptureWindowProps) {
         return;
       }
 
+      const { id: batchId } = getOrCreatePendingBatch();
+
       const { data, error } = await supabase
         .from('inventory_items')
         .select('*')
-        .eq('user_id', userId)
+        .eq('batch_id', batchId)
         .eq('obtained', false)
         .order('created_at', { ascending: false });
 
@@ -117,6 +120,15 @@ export default function CaptureWindow({ userId }: CaptureWindowProps) {
         .eq('id', itemId);
 
       if (error) throw error;
+
+      // Get the unsorted batch to move item to
+      const { id: unsortedBatchId } = getOrCreateUnsortedBatch();
+      
+      // Update item to unsorted batch
+      await supabase
+        .from('inventory_items')
+        .update({ batch_id: unsortedBatchId })
+        .eq('id', itemId);
 
       toast({
         title: 'Item Obtained',
@@ -187,12 +199,22 @@ export default function CaptureWindow({ userId }: CaptureWindowProps) {
       return;
     }
 
+    // Check batch limits
+    if (hasMaxBatches() && hasUnsortedItems()) {
+      toast({
+        title: 'Batch Limit Reached',
+        description: 'Please complete unsorted items first',
+        variant: 'destructive',
+      });
+      return;
+    }
+
     setSubmitting(true);
 
     try {
-      console.log('[CaptureWindow] UserId:', userId);
+      const { id: batchId } = getOrCreatePendingBatch();
+      console.log('[CaptureWindow] Batch ID:', batchId);
       console.log('[CaptureWindow] Pending items count:', pendingItems.length);
-      console.log('[CaptureWindow] SessionStorage keys:', Object.keys(sessionStorage));
       
       const encryptionKey = await retrieveEncryptionKey(userId);
       const passwordKey = await retrievePasswordKey(userId);
@@ -229,7 +251,7 @@ export default function CaptureWindow({ userId }: CaptureWindowProps) {
           );
 
           const itemData = {
-            user_id: userId,
+            batch_id: batchId,
             encrypted_data: encrypted,
             encryption_iv: iv,
             password_iv: passwordIv || null,
