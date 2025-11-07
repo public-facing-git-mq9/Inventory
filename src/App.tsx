@@ -8,6 +8,7 @@ import Auth from "./pages/Auth";
 import Capture from "./pages/Capture";
 import Storing from "./pages/Storing";
 import Privacy from "./pages/Privacy";
+import SecurityMonitor from "./pages/SecurityMonitor";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -24,6 +25,7 @@ const App = () => (
           <Route path="/capture" element={<Capture />} />
           <Route path="/storing" element={<Storing />} />
           <Route path="/privacy" element={<Privacy />} />
+          <Route path="/security-monitor" element={<SecurityMonitor />} />
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           <Route path="*" element={<NotFound />} />
         </Routes>
