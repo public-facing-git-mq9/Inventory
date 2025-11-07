@@ -57,7 +57,7 @@ export default function CaptureWindow({ userId }: CaptureWindowProps) {
   const [loading, setLoading] = useState(true);
   const { toast } = useToast();
 
-  useFocusTracking({ page: 'capture', enabled: true });
+  useFocusTracking({ enabled: true });
 
   useEffect(() => {
     loadCapturedItems();

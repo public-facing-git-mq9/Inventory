@@ -50,7 +50,7 @@ export default function StoringWindow({ userId }: StoringWindowProps) {
   const [selectedLocation, setSelectedLocation] = useState<string>('Unsorted');
   const { toast } = useToast();
 
-  useFocusTracking({ page: 'storing', enabled: true });
+  useFocusTracking({ enabled: true });
 
   useEffect(() => {
     loadItems();

@@ -46,31 +46,34 @@ export type Database = {
       }
       focus_metrics: {
         Row: {
+          encrypted_session_id: string | null
+          field_1: string
+          field_2: string
           focus_duration_ms: number
-          from_field: string
           id: string
-          page: string
-          session_id: string
+          obfuscated_owner: string | null
+          session_iv: string | null
           timestamp: string
-          to_field: string
         }
         Insert: {
+          encrypted_session_id?: string | null
+          field_1: string
+          field_2: string
           focus_duration_ms: number
-          from_field: string
           id?: string
-          page: string
-          session_id: string
+          obfuscated_owner?: string | null
+          session_iv?: string | null
           timestamp?: string
-          to_field: string
         }
         Update: {
+          encrypted_session_id?: string | null
+          field_1?: string
+          field_2?: string
           focus_duration_ms?: number
-          from_field?: string
           id?: string
-          page?: string
-          session_id?: string
+          obfuscated_owner?: string | null
+          session_iv?: string | null
           timestamp?: string
-          to_field?: string
         }
         Relationships: []
       }
@@ -158,6 +161,7 @@ export type Database = {
     }
     Functions: {
       check_item_ownership: { Args: { _item_id: string }; Returns: boolean }
+      check_metric_ownership: { Args: { _metric_id: string }; Returns: boolean }
     }
     Enums: {
       item_category:
