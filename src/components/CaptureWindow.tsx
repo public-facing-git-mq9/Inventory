@@ -93,8 +93,15 @@ export default function CaptureWindow({ userId }: CaptureWindowProps) {
     setSubmitting(true);
 
     try {
+      console.log('[CaptureWindow] Starting batch submit for', pendingItems.length, 'items');
+      
       const encryptionKey = await retrieveEncryptionKey(userId);
       const passwordKey = await retrievePasswordKey(userId);
+      
+      console.log('[CaptureWindow] Encryption keys retrieved:', { 
+        hasEncryptionKey: !!encryptionKey, 
+        hasPasswordKey: !!passwordKey 
+      });
       
       if (!encryptionKey) {
         throw new Error('Encryption key not found. Please log in again.');
@@ -107,6 +114,8 @@ export default function CaptureWindow({ userId }: CaptureWindowProps) {
             amount: item.amount,
             category: item.category,
           });
+
+          console.log('[CaptureWindow] Encrypting item:', item.itemName);
 
           // Use double encryption: session key + password key
           const { encrypted, iv, passwordIv } = await encryptData(
@@ -126,9 +135,16 @@ export default function CaptureWindow({ userId }: CaptureWindowProps) {
         })
       );
 
+      console.log('[CaptureWindow] Prepared insert data, attempting database insert...');
+
       const { error } = await supabase.from('inventory_items').insert(insertData);
 
-      if (error) throw error;
+      if (error) {
+        console.error('[CaptureWindow] Database insert error:', error);
+        throw error;
+      }
+
+      console.log('[CaptureWindow] Successfully inserted', insertData.length, 'items');
 
       toast({
         title: 'Success!',
@@ -137,6 +153,7 @@ export default function CaptureWindow({ userId }: CaptureWindowProps) {
 
       setPendingItems([]);
     } catch (error: any) {
+      console.error('[CaptureWindow] Batch submit error:', error);
       toast({
         title: 'Submission Error',
         description: error.message || 'Failed to submit items',
