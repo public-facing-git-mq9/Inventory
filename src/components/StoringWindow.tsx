@@ -288,9 +288,13 @@ export default function StoringWindow({ userId }: StoringWindowProps) {
   const getExpiryGradient = (expiryDate: string | null) => {
     if (!expiryDate) return '';
     
+    const expiry = new Date(expiryDate);
+    
+    // Fake dates (before 1990) get no gradient
+    if (expiry.getFullYear() < 1990) return '';
+    
     const today = new Date();
     today.setHours(0, 0, 0, 0);
-    const expiry = new Date(expiryDate);
     expiry.setHours(0, 0, 0, 0);
     
     const daysUntilExpiry = Math.ceil((expiry.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
@@ -442,7 +446,7 @@ export default function StoringWindow({ userId }: StoringWindowProps) {
                         </span>
                       </div>
                     )}
-                    {item.expiry_date && (
+                    {item.expiry_date && new Date(item.expiry_date).getFullYear() >= 1990 && (
                       <p className="text-xs text-warning flex items-center gap-1 mt-1">
                         <Calendar className="h-3 w-3" />
                         Expires: {format(new Date(item.expiry_date), 'MMM dd, yyyy')}
