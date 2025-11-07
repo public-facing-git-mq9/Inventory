@@ -4,7 +4,6 @@ import { v4 as uuidv4 } from 'uuid';
 
 interface FocusTrackingOptions {
   page: 'capture' | 'storing';
-  userId: string | undefined;
   enabled?: boolean;
 }
 
@@ -12,13 +11,13 @@ interface FocusTrackingOptions {
  * Hook to track focus duration between input fields
  * Records unencrypted metrics for UX analytics
  */
-export function useFocusTracking({ page, userId, enabled = true }: FocusTrackingOptions) {
+export function useFocusTracking({ page, enabled = true }: FocusTrackingOptions) {
   const sessionIdRef = useRef<string>(uuidv4());
   const currentFieldRef = useRef<string | null>(null);
   const focusStartRef = useRef<number | null>(null);
 
   useEffect(() => {
-    if (!enabled || !userId) return;
+    if (!enabled) return;
 
     const handleFocusIn = async (event: FocusEvent) => {
       const target = event.target as HTMLElement;
@@ -34,7 +33,6 @@ export function useFocusTracking({ page, userId, enabled = true }: FocusTracking
         
         try {
           await supabase.from('focus_metrics').insert({
-            user_id: userId,
             session_id: sessionIdRef.current,
             from_field: currentFieldRef.current,
             to_field: fieldName,
@@ -68,7 +66,7 @@ export function useFocusTracking({ page, userId, enabled = true }: FocusTracking
       document.removeEventListener('focusin', handleFocusIn);
       document.removeEventListener('focusout', handleFocusOut);
     };
-  }, [page, userId, enabled]);
+  }, [page, enabled]);
 
   return sessionIdRef.current;
 }

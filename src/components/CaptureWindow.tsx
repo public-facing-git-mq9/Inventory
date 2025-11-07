@@ -37,7 +37,7 @@ export default function CaptureWindow({ userId }: CaptureWindowProps) {
   const [submitting, setSubmitting] = useState(false);
   const { toast } = useToast();
 
-  useFocusTracking({ page: 'capture', userId, enabled: true });
+  useFocusTracking({ page: 'capture', enabled: true });
 
   const addToPending = () => {
     const validation = captureItemSchema.safeParse({ itemName, amount, category });

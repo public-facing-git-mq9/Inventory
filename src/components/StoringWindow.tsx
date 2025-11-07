@@ -48,7 +48,7 @@ export default function StoringWindow({ userId }: StoringWindowProps) {
   const [updating, setUpdating] = useState(false);
   const { toast } = useToast();
 
-  useFocusTracking({ page: 'storing', userId, enabled: true });
+  useFocusTracking({ page: 'storing', enabled: true });
 
   useEffect(() => {
     loadItems();
