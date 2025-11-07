@@ -4,14 +4,13 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/hooks/use-toast';
 import { locationSchema } from '@/lib/validation';
 import { decryptData, encryptData, retrieveEncryptionKey, retrievePasswordKey } from '@/lib/encryption';
-import { Package, Calendar, AlertCircle } from 'lucide-react';
+import { Package, Calendar, AlertCircle, Search, X } from 'lucide-react';
 import { useFocusTracking } from '@/hooks/useFocusTracking';
 import { format } from 'date-fns';
-import { getOrCreateUnsortedBatch, getBatchByType } from '@/lib/batchManager';
+import { getOrCreateUnsortedBatch } from '@/lib/batchManager';
 
 interface InventoryItem {
   id: string;
@@ -21,7 +20,6 @@ interface InventoryItem {
   encrypted_location: string | null;
   location_iv: string | null;
   location_password_iv: string | null;
-  has_expiration: boolean | null;
   expiry_date: string | null;
   stock_level: number | null;
   obtained: boolean;
@@ -42,12 +40,12 @@ export default function StoringWindow({ userId }: StoringWindowProps) {
   const [items, setItems] = useState<DecryptedItem[]>([]);
   const [selectedItem, setSelectedItem] = useState<DecryptedItem | null>(null);
   const [location, setLocation] = useState('');
-  const [hasExpiration, setHasExpiration] = useState(false);
   const [expiryDate, setExpiryDate] = useState('');
   const [stockLevel, setStockLevel] = useState<0 | 1>(1);
   const [loading, setLoading] = useState(true);
   const [updating, setUpdating] = useState(false);
   const [selectedLocation, setSelectedLocation] = useState<string>('Unsorted');
+  const [searchQuery, setSearchQuery] = useState('');
   const { toast } = useToast();
 
   useFocusTracking({ enabled: true });
@@ -112,12 +110,33 @@ export default function StoringWindow({ userId }: StoringWindowProps) {
             }
           }
 
+          // Try to decrypt expiry date - if it fails or is invalid, treat as no expiry
+          let validExpiryDate = null;
+          if (item.expiry_date) {
+            try {
+              const decryptedExpiry = await decryptData(
+                item.expiry_date,
+                item.location_iv || item.encryption_iv, // Use location IV if available
+                encryptionKey,
+                passwordKey || undefined,
+                item.location_password_iv || undefined
+              );
+              // Check if it's a valid date and not the fake value
+              if (decryptedExpiry !== 'NO_EXPIRY' && !isNaN(Date.parse(decryptedExpiry))) {
+                validExpiryDate = decryptedExpiry;
+              }
+            } catch (expiryError) {
+              // Ignore - invalid expiry means no expiry
+            }
+          }
+
           decryptedItems.push({
             ...item,
             itemName: parsed.itemName,
             amount: parsed.amount,
             category: parsed.category,
             location,
+            expiry_date: validExpiryDate,
           });
         } catch (decryptError: any) {
           failedItemIds.push(item.id);
@@ -166,7 +185,6 @@ export default function StoringWindow({ userId }: StoringWindowProps) {
   const selectItem = (item: DecryptedItem) => {
     setSelectedItem(item);
     setLocation(item.location || '');
-    setHasExpiration(item.has_expiration || false);
     setExpiryDate(item.expiry_date || '');
     setStockLevel(item.stock_level === 0 ? 0 : 1);
   };
@@ -201,14 +219,21 @@ export default function StoringWindow({ userId }: StoringWindowProps) {
         passwordKey || undefined
       );
 
+      // Encrypt expiry date (use fake value if no date provided)
+      const expiryToEncrypt = expiryDate && expiryDate.trim() !== '' ? expiryDate : 'NO_EXPIRY';
+      const { encrypted: encryptedExpiry, iv: expiryIv, passwordIv: expiryPasswordIv } = await encryptData(
+        expiryToEncrypt,
+        encryptionKey,
+        passwordKey || undefined
+      );
+
       const { error } = await supabase
         .from('inventory_items')
         .update({
           encrypted_location: encrypted,
           location_iv: iv,
           location_password_iv: passwordIv || null,
-          has_expiration: hasExpiration,
-          expiry_date: hasExpiration ? expiryDate : null,
+          expiry_date: encryptedExpiry,
           stock_level: stockLevel,
         })
         .eq('id', selectedItem.id);
@@ -297,14 +322,27 @@ export default function StoringWindow({ userId }: StoringWindowProps) {
   const allLocations = ['Unsorted', ...Object.keys(sortedByLocation)];
   
   // Filter items based on selected location
-  const filteredItems = selectedLocation === 'Unsorted' 
+  let filteredItems = selectedLocation === 'Unsorted' 
     ? unsortedItems 
     : sortedByLocation[selectedLocation] || [];
 
   // Auto-select: if no unsorted items, show all
-  const displayItems = selectedLocation === 'Unsorted' && unsortedItems.length === 0 
-    ? items 
-    : filteredItems;
+  if (selectedLocation === 'Unsorted' && unsortedItems.length === 0) {
+    filteredItems = items;
+  }
+
+  // Apply search filter
+  const displayItems = searchQuery.trim() === ''
+    ? filteredItems
+    : filteredItems.filter((item) => {
+        const query = searchQuery.toLowerCase();
+        return (
+          item.itemName.toLowerCase().includes(query) ||
+          item.category.toLowerCase().includes(query) ||
+          item.amount.toLowerCase().includes(query) ||
+          (item.location && item.location.toLowerCase().includes(query))
+        );
+      });
 
   return (
     <Card className="h-full border-border/50 shadow-sm">
@@ -318,6 +356,32 @@ export default function StoringWindow({ userId }: StoringWindowProps) {
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {/* Items List */}
           <div className="space-y-3">
+            {/* Search Bar */}
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <Input
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search by name, category, amount, or location..."
+                className="pl-10 pr-10"
+              />
+              {searchQuery && (
+                <button
+                  onClick={() => setSearchQuery('')}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+
+            {/* Results count */}
+            {searchQuery && (
+              <p className="text-sm text-muted-foreground">
+                Showing {displayItems.length} of {filteredItems.length} items
+              </p>
+            )}
+
             {/* Horizontal Location Filter */}
             <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-thin scrollbar-thumb-border scrollbar-track-transparent">
               {allLocations.map((location) => {
@@ -343,7 +407,7 @@ export default function StoringWindow({ userId }: StoringWindowProps) {
                 </p>
               ) : displayItems.length === 0 ? (
                 <p className="text-muted-foreground text-sm">
-                  No items in this location.
+                  {searchQuery ? 'No items found matching your search.' : 'No items in this location.'}
                 </p>
               ) : (
                 displayItems.map((item) => (
@@ -411,29 +475,17 @@ export default function StoringWindow({ userId }: StoringWindowProps) {
                   />
                 </div>
 
-                <div className="flex items-center space-x-2">
-                  <Switch
-                    id="expiration"
-                    checked={hasExpiration}
-                    onCheckedChange={setHasExpiration}
+                <div className="space-y-2">
+                  <Label htmlFor="expiryDate">Expiry Date (optional)</Label>
+                  <Input
+                    id="expiryDate"
+                    type="date"
+                    value={expiryDate}
+                    onChange={(e) => setExpiryDate(e.target.value)}
+                    data-field-name="expiry_date"
                   />
-                  <Label htmlFor="expiration" className="cursor-pointer">
-                    Has Expiration Date
-                  </Label>
+                  <p className="text-xs text-muted-foreground">Leave empty if no expiration</p>
                 </div>
-
-                {hasExpiration && (
-                  <div className="space-y-2">
-                    <Label htmlFor="expiryDate">Expiry Date</Label>
-                    <Input
-                      id="expiryDate"
-                      type="date"
-                      value={expiryDate}
-                      onChange={(e) => setExpiryDate(e.target.value)}
-                      data-field-name="expiry_date"
-                    />
-                  </div>
-                )}
 
                 <div className="space-y-2">
                   <Label htmlFor="stockLevel">Stock Level</Label>
