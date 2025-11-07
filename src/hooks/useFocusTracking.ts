@@ -44,7 +44,6 @@ export function useFocusTracking({ enabled = true }: FocusTrackingOptions) {
         try {
           const encryptionKey = await retrieveEncryptionKey(userId);
           if (!encryptionKey) {
-            console.error('No encryption key found for focus tracking');
             return;
           }
 
@@ -66,7 +65,7 @@ export function useFocusTracking({ enabled = true }: FocusTrackingOptions) {
             focus_duration_ms: duration,
           });
         } catch (error) {
-          console.error('Failed to record focus metric:', error);
+          // Silently fail focus metric recording
         }
       }
 

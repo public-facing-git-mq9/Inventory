@@ -58,20 +58,14 @@ export default function StoringWindow({ userId }: StoringWindowProps) {
 
   const loadItems = async () => {
     try {
-      console.log('[StoringWindow] Starting to load items...');
       const encryptionKey = await retrieveEncryptionKey(userId);
       const passwordKey = await retrievePasswordKey(userId);
-      
-      console.log('[StoringWindow] Encryption key exists:', !!encryptionKey);
-      console.log('[StoringWindow] Password key exists:', !!passwordKey);
       
       if (!encryptionKey) {
         throw new Error('Encryption key not found');
       }
 
-      const { id: batchId, hash } = getOrCreateUnsortedBatch();
-      console.log('[StoringWindow] Unsorted Batch ID:', batchId);
-      console.log('[StoringWindow] Unsorted Batch hash:', hash);
+      const { id: batchId } = getOrCreateUnsortedBatch();
 
       const { data, error } = await supabase
         .from('inventory_items')
@@ -80,30 +74,20 @@ export default function StoringWindow({ userId }: StoringWindowProps) {
         .eq('obtained', true)
         .order('created_at', { ascending: false });
 
-      console.log('[StoringWindow] Query result - items count:', data?.length || 0);
-      if (error) {
-        console.error('[StoringWindow] Database error:', error);
-      }
-
       if (error) throw error;
 
       if (!data || data.length === 0) {
-        console.log('[StoringWindow] No items found for unsorted batch');
         setItems([]);
         setLoading(false);
         return;
       }
 
-      console.log('[StoringWindow] Starting decryption of', data.length, 'items...');
       const decryptedItems = [];
       const failedItemIds = [];
 
       for (let i = 0; i < data.length; i++) {
         const item = data[i];
         try {
-          console.log(`[StoringWindow] Decrypting item ${i + 1}/${data.length}`);
-          
-          // Decrypt with double layer if password_iv exists
           const decryptedData = await decryptData(
             item.encrypted_data,
             item.encryption_iv,
@@ -124,7 +108,6 @@ export default function StoringWindow({ userId }: StoringWindowProps) {
                 item.location_password_iv || undefined
               );
             } catch (locationError) {
-              console.warn(`[StoringWindow] Failed to decrypt location for item ${item.id}`);
               // Continue without location
             }
           }
@@ -137,13 +120,11 @@ export default function StoringWindow({ userId }: StoringWindowProps) {
             location,
           });
         } catch (decryptError: any) {
-          console.error(`[StoringWindow] Failed to decrypt item ${item.id}:`, decryptError);
           failedItemIds.push(item.id);
         }
       }
 
       if (failedItemIds.length > 0) {
-        console.warn('[StoringWindow] Some items could not be decrypted:', failedItemIds);
         toast({
           title: 'Corrupted Items Found',
           description: `${failedItemIds.length} item(s) in storage were encrypted with old keys and cannot be read. Delete them to continue.`,
@@ -170,7 +151,6 @@ export default function StoringWindow({ userId }: StoringWindowProps) {
         });
       }
 
-      console.log('[StoringWindow] Successfully decrypted', decryptedItems.length, 'items');
       setItems(decryptedItems);
     } catch (error: any) {
       toast({

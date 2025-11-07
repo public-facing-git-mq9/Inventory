@@ -13,6 +13,38 @@ serve(async (req) => {
 
   try {
     const { email, attemptType, success, sessionId } = await req.json();
+    
+    // Input validation
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!email || typeof email !== 'string' || !emailRegex.test(email) || email.length > 255) {
+      return new Response(JSON.stringify({ error: 'Invalid email format' }), {
+        status: 400,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
+    const validAttemptTypes = ['login', 'signup'];
+    if (!attemptType || !validAttemptTypes.includes(attemptType)) {
+      return new Response(JSON.stringify({ error: 'Invalid attempt type' }), {
+        status: 400,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
+    if (typeof success !== 'boolean') {
+      return new Response(JSON.stringify({ error: 'Invalid success value' }), {
+        status: 400,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
+    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (sessionId && (typeof sessionId !== 'string' || !uuidRegex.test(sessionId))) {
+      return new Response(JSON.stringify({ error: 'Invalid session ID format' }), {
+        status: 400,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
 
     const supabase = createClient(
       Deno.env.get('SUPABASE_URL') ?? '',

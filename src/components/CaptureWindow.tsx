@@ -65,15 +65,10 @@ export default function CaptureWindow({ userId }: CaptureWindowProps) {
 
   const loadCapturedItems = async () => {
     try {
-      console.log('[CaptureWindow] Starting to load items...');
       const encryptionKey = await retrieveEncryptionKey(userId);
       const passwordKey = await retrievePasswordKey(userId);
       
-      console.log('[CaptureWindow] Encryption key exists:', !!encryptionKey);
-      console.log('[CaptureWindow] Password key exists:', !!passwordKey);
-      
       if (!encryptionKey) {
-        console.warn('[CaptureWindow] No encryption key found - user may need to log out and back in');
         toast({
           title: 'Session Error',
           description: 'Please log out and log back in to continue',
@@ -83,9 +78,7 @@ export default function CaptureWindow({ userId }: CaptureWindowProps) {
         return;
       }
 
-      const { id: batchId, hash } = getOrCreatePendingBatch();
-      console.log('[CaptureWindow] Batch ID:', batchId);
-      console.log('[CaptureWindow] Batch hash:', hash);
+      const { id: batchId } = getOrCreatePendingBatch();
 
       const { data, error } = await supabase
         .from('inventory_items')
@@ -94,27 +87,20 @@ export default function CaptureWindow({ userId }: CaptureWindowProps) {
         .eq('obtained', false)
         .order('created_at', { ascending: false });
 
-      console.log('[CaptureWindow] Query result - items count:', data?.length || 0);
-      if (error) {
-        console.error('[CaptureWindow] Database error:', error);
-        throw error;
-      }
+      if (error) throw error;
 
       if (!data || data.length === 0) {
-        console.log('[CaptureWindow] No items found for this batch');
         setDatabaseItems([]);
         setLoading(false);
         return;
       }
 
-      console.log('[CaptureWindow] Starting decryption of', data.length, 'items...');
       const decryptedItems = [];
       const failedItemIds = [];
 
       for (let i = 0; i < data.length; i++) {
         const item = data[i];
         try {
-          console.log(`[CaptureWindow] Decrypting item ${i + 1}/${data.length}`);
           const decryptedData = await decryptData(
             item.encrypted_data,
             item.encryption_iv,
@@ -131,13 +117,11 @@ export default function CaptureWindow({ userId }: CaptureWindowProps) {
             category: parsed.category,
           });
         } catch (decryptError: any) {
-          console.error(`[CaptureWindow] Failed to decrypt item ${item.id}:`, decryptError);
           failedItemIds.push(item.id);
         }
       }
 
       if (failedItemIds.length > 0) {
-        console.warn('[CaptureWindow] Some items could not be decrypted:', failedItemIds);
         toast({
           title: 'Corrupted Items Found',
           description: `${failedItemIds.length} item(s) were encrypted with old keys and cannot be read. Delete them to continue.`,
@@ -164,10 +148,8 @@ export default function CaptureWindow({ userId }: CaptureWindowProps) {
         });
       }
 
-      console.log('[CaptureWindow] Successfully decrypted', decryptedItems.length, 'items');
       setDatabaseItems(decryptedItems);
     } catch (error: any) {
-      console.error('[CaptureWindow] Load error:', error);
       toast({
         title: 'Error Loading Items',
         description: error.message || 'Failed to load captured items.',
@@ -180,8 +162,6 @@ export default function CaptureWindow({ userId }: CaptureWindowProps) {
 
   const markAsObtained = async (itemId: string) => {
     try {
-      console.log('[CaptureWindow] Marking item as obtained:', itemId);
-      
       const { error } = await supabase
         .from('inventory_items')
         .update({ obtained: true })
@@ -190,9 +170,7 @@ export default function CaptureWindow({ userId }: CaptureWindowProps) {
       if (error) throw error;
 
       // Get the unsorted batch to move item to
-      const { id: unsortedBatchId, hash } = getOrCreateUnsortedBatch();
-      console.log('[CaptureWindow] Moving item to unsorted batch:', unsortedBatchId);
-      console.log('[CaptureWindow] Unsorted batch hash:', hash);
+      const { id: unsortedBatchId } = getOrCreateUnsortedBatch();
       
       // Update item to unsorted batch
       const { error: updateError } = await supabase
@@ -200,12 +178,7 @@ export default function CaptureWindow({ userId }: CaptureWindowProps) {
         .update({ batch_id: unsortedBatchId })
         .eq('id', itemId);
 
-      if (updateError) {
-        console.error('[CaptureWindow] Error updating batch_id:', updateError);
-        throw updateError;
-      }
-      
-      console.log('[CaptureWindow] Successfully moved item to unsorted batch');
+      if (updateError) throw updateError;
 
       toast({
         title: 'Item Obtained',
@@ -265,8 +238,6 @@ export default function CaptureWindow({ userId }: CaptureWindowProps) {
   };
 
   const batchSubmit = async () => {
-    console.log('[CaptureWindow] Batch submit clicked');
-    
     if (pendingItems.length === 0) {
       toast({
         title: 'No Items',
@@ -290,17 +261,11 @@ export default function CaptureWindow({ userId }: CaptureWindowProps) {
 
     try {
       const { id: batchId } = getOrCreatePendingBatch();
-      console.log('[CaptureWindow] Batch ID:', batchId);
-      console.log('[CaptureWindow] Pending items count:', pendingItems.length);
       
       const encryptionKey = await retrieveEncryptionKey(userId);
       const passwordKey = await retrievePasswordKey(userId);
       
-      console.log('[CaptureWindow] Encryption key exists:', !!encryptionKey);
-      console.log('[CaptureWindow] Password key exists:', !!passwordKey);
-      
       if (!encryptionKey) {
-        console.error('[CaptureWindow] No encryption key found - user needs to re-login');
         toast({
           title: 'Session Error',
           description: 'Please log out and log back in to continue',
@@ -310,11 +275,8 @@ export default function CaptureWindow({ userId }: CaptureWindowProps) {
         return;
       }
 
-      console.log('[CaptureWindow] Starting encryption...');
       const insertData = await Promise.all(
-        pendingItems.map(async (item, index) => {
-          console.log(`[CaptureWindow] Processing item ${index + 1}:`, item.itemName);
-          
+        pendingItems.map(async (item) => {
           const dataToEncrypt = JSON.stringify({
             itemName: item.itemName,
             amount: item.amount,
@@ -327,7 +289,7 @@ export default function CaptureWindow({ userId }: CaptureWindowProps) {
             passwordKey || undefined
           );
 
-          const itemData = {
+          return {
             batch_id: batchId,
             encrypted_data: encrypted,
             encryption_iv: iv,
@@ -335,31 +297,14 @@ export default function CaptureWindow({ userId }: CaptureWindowProps) {
             obtained: false,
             crossed_out: false,
           };
-          
-          console.log(`[CaptureWindow] Item ${index + 1} prepared:`, {
-            ...itemData,
-            encrypted_data: encrypted.substring(0, 20) + '...',
-          });
-
-          return itemData;
         })
       );
-
-      console.log('[CaptureWindow] All items encrypted, inserting to database...');
-      console.log('[CaptureWindow] Insert data count:', insertData.length);
 
       const { error } = await supabase
         .from('inventory_items')
         .insert(insertData);
 
-      console.log('[CaptureWindow] Database response:', { error });
-
-      if (error) {
-        console.error('[CaptureWindow] Database insert error:', error);
-        throw error;
-      }
-
-      console.log('[CaptureWindow] Successfully inserted items (obfuscated_owner set by trigger)');
+      if (error) throw error;
 
       toast({
         title: 'Success!',
@@ -369,8 +314,6 @@ export default function CaptureWindow({ userId }: CaptureWindowProps) {
       setPendingItems([]);
       await loadCapturedItems();
     } catch (error: any) {
-      console.error('[CaptureWindow] Batch submit error:', error);
-      console.error('[CaptureWindow] Error stack:', error.stack);
       toast({
         title: 'Submission Error',
         description: error.message || 'Failed to submit items',

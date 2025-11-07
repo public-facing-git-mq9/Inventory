@@ -11,19 +11,33 @@ export default function Storing() {
   const navigate = useNavigate();
 
   useEffect(() => {
-    checkAuth();
-  }, []);
+    // Set up auth state listener to detect session changes
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(
+      (event, session) => {
+        if (event === 'SIGNED_OUT' || !session) {
+          if (userId) {
+            clearEncryptionKey(userId);
+          }
+          navigate('/auth');
+          return;
+        }
+        if (event === 'TOKEN_REFRESHED' || event === 'SIGNED_IN') {
+          setUserId(session?.user?.id || null);
+        }
+      }
+    );
 
-  const checkAuth = async () => {
-    const { data: { session } } = await supabase.auth.getSession();
-    
-    if (!session) {
-      navigate('/auth');
-      return;
-    }
+    // Check initial session
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      if (!session) {
+        navigate('/auth');
+      } else {
+        setUserId(session.user.id);
+      }
+    });
 
-    setUserId(session.user.id);
-  };
+    return () => subscription.unsubscribe();
+  }, [navigate, userId]);
 
   const handleLogout = async () => {
     if (userId) {
