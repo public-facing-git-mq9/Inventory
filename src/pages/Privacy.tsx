@@ -9,7 +9,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { contactSchema, type ContactFormData } from '@/lib/validation';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
-import { FileText, Shield, Clock } from 'lucide-react';
+import { FileText } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 
 export default function Privacy() {
@@ -219,105 +219,91 @@ export default function Privacy() {
             </p>
 
             <Card className="p-6">
-              <div className="space-y-6">
-                <div className="flex items-start gap-2 p-4 bg-muted rounded-lg">
-                  <Shield className="h-5 w-5 text-primary mt-0.5" />
-                  <div className="space-y-1">
-                    <p className="text-sm font-medium">Secure & Validated Form</p>
-                    <p className="text-xs text-muted-foreground">
-                      All inputs are validated and sanitized. Rate limiting applied.
-                    </p>
-                  </div>
-                </div>
+              <Form {...form}>
+                <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+                  <FormField
+                    control={form.control}
+                    name="method"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Preferred Contact Method</FormLabel>
+                        <FormControl>
+                          <Input
+                            placeholder="e.g., Email, Phone"
+                            maxLength={30}
+                            disabled={!isAuthenticated}
+                            {...field}
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
 
-                {!isAuthenticated ? (
-                  <div className="space-y-4 py-8">
-                    <div className="text-center space-y-4">
-                      <Shield className="h-16 w-16 text-muted-foreground mx-auto" />
-                      <div>
-                        <h3 className="text-xl font-semibold mb-2">Authentication Required</h3>
-                        <p className="text-muted-foreground mb-6">
-                          You must be signed in to access the contact form.
-                        </p>
-                        <Button onClick={() => navigate('/auth')}>
-                          Sign In
-                        </Button>
-                      </div>
-                    </div>
-                  </div>
-                ) : (
-                  <Form {...form}>
-                    <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
-                      <FormField
-                        control={form.control}
-                        name="method"
-                        render={({ field }) => (
-                          <FormItem>
-                            <FormLabel>Preferred Contact Method</FormLabel>
-                            <FormControl>
-                              <Input
-                                placeholder="e.g., Email, Phone"
-                                maxLength={30}
-                                {...field}
-                              />
-                            </FormControl>
-                            <FormMessage />
-                          </FormItem>
+                  <FormField
+                    control={form.control}
+                    name="issue"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Issue Type</FormLabel>
+                        <FormControl>
+                          <Input
+                            placeholder="e.g., Bug Report, Feature Request"
+                            maxLength={50}
+                            disabled={!isAuthenticated}
+                            {...field}
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+
+                  <FormField
+                    control={form.control}
+                    name="statement"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Brief Statement (One Sentence)</FormLabel>
+                        <FormControl>
+                          <Textarea
+                            placeholder="Concise description of your issue or request (max 30 words)"
+                            maxLength={150}
+                            rows={3}
+                            disabled={!isAuthenticated}
+                            {...field}
+                          />
+                        </FormControl>
+                        <FormMessage />
+                        {isAuthenticated && (
+                          <p className="text-xs text-muted-foreground">
+                            {field.value.split(' ').filter(w => w).length} / 30 words
+                          </p>
                         )}
-                      />
+                      </FormItem>
+                    )}
+                  />
 
-                      <FormField
-                        control={form.control}
-                        name="issue"
-                        render={({ field }) => (
-                          <FormItem>
-                            <FormLabel>Issue Type</FormLabel>
-                            <FormControl>
-                              <Input
-                                placeholder="e.g., Bug Report, Feature Request"
-                                maxLength={50}
-                                {...field}
-                              />
-                            </FormControl>
-                            <FormMessage />
-                          </FormItem>
-                        )}
-                      />
-
-                      <FormField
-                        control={form.control}
-                        name="statement"
-                        render={({ field }) => (
-                          <FormItem>
-                            <FormLabel>Brief Statement (One Sentence)</FormLabel>
-                            <FormControl>
-                              <Textarea
-                                placeholder="Concise description of your issue or request (max 30 words)"
-                                maxLength={150}
-                                rows={3}
-                                {...field}
-                              />
-                            </FormControl>
-                            <FormMessage />
-                            <p className="text-xs text-muted-foreground">
-                              {field.value.split(' ').filter(w => w).length} / 30 words
-                            </p>
-                          </FormItem>
-                        )}
-                      />
-
-                      <div className="flex items-center gap-2 text-sm text-muted-foreground bg-muted p-3 rounded-md">
-                        <Clock className="h-4 w-4" />
-                        <span>Rate limited: Max 3 submissions per hour</span>
-                      </div>
-
-                      <Button type="submit" disabled={loading} className="w-full">
-                        {loading ? 'Submitting...' : 'Submit Contact Request'}
+                  {!isAuthenticated && (
+                    <div className="text-center py-4">
+                      <p className="text-sm text-muted-foreground mb-4">
+                        Sign in to submit a contact request
+                      </p>
+                      <Button onClick={() => navigate('/auth')} variant="outline">
+                        Sign In
                       </Button>
-                    </form>
-                  </Form>
-                )}
-              </div>
+                    </div>
+                  )}
+
+                  <Button 
+                    type="submit" 
+                    disabled={loading || !isAuthenticated} 
+                    className="w-full"
+                  >
+                    {loading ? 'Submitting...' : 'Submit Contact Request'}
+                  </Button>
+                </form>
+              </Form>
             </Card>
           </section>
 
