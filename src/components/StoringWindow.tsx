@@ -110,23 +110,24 @@ export default function StoringWindow({ userId }: StoringWindowProps) {
             }
           }
 
-          // Try to decrypt expiry date - if it fails or is invalid, treat as no expiry
+          // Try to decrypt expiry date - dates before 1990 are fake (no expiry)
           let validExpiryDate = null;
           if (item.expiry_date) {
             try {
               const decryptedExpiry = await decryptData(
                 item.expiry_date,
-                item.location_iv || item.encryption_iv, // Use location IV if available
+                item.location_iv || item.encryption_iv,
                 encryptionKey,
                 passwordKey || undefined,
                 item.location_password_iv || undefined
               );
-              // Check if it's a valid date and not the fake value
-              if (decryptedExpiry !== 'NO_EXPIRY' && !isNaN(Date.parse(decryptedExpiry))) {
+              // Check if date is valid and after 1990 (fake dates are 1980-1990)
+              const expiryDate = new Date(decryptedExpiry);
+              if (!isNaN(expiryDate.getTime()) && expiryDate.getFullYear() >= 1990) {
                 validExpiryDate = decryptedExpiry;
               }
             } catch (expiryError) {
-              // Ignore - invalid expiry means no expiry
+              // Ignore - decryption failure means no expiry
             }
           }
 
@@ -219,8 +220,8 @@ export default function StoringWindow({ userId }: StoringWindowProps) {
         passwordKey || undefined
       );
 
-      // Encrypt expiry date (use fake value if no date provided)
-      const expiryToEncrypt = expiryDate && expiryDate.trim() !== '' ? expiryDate : 'NO_EXPIRY';
+      // Encrypt expiry date (use fake date from 1980-1990 if no date provided)
+      const expiryToEncrypt = expiryDate && expiryDate.trim() !== '' ? expiryDate : '1985-01-01';
       const { encrypted: encryptedExpiry, iv: expiryIv, passwordIv: expiryPasswordIv } = await encryptData(
         expiryToEncrypt,
         encryptionKey,
