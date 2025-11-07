@@ -221,20 +221,6 @@ export default function StoringWindow({ userId }: StoringWindowProps) {
         passwordKey || undefined
       );
 
-      // Generate new obfuscated owner with current timestamp
-      const timestamp = Date.now();
-      function obfuscateUserIdSimple(userId: string, timestamp: number): string {
-        const seed = timestamp;
-        let obfuscated = '';
-        for (let i = 0; i < userId.length; i++) {
-          const char = userId.charCodeAt(i);
-          const offset = (seed >> (i % 16)) & 0xFF;
-          obfuscated += String.fromCharCode(char ^ offset);
-        }
-        return btoa(obfuscated);
-      }
-      const obfuscatedOwner = obfuscateUserIdSimple(userId, timestamp);
-
       const { error } = await supabase
         .from('inventory_items')
         .update({
@@ -244,7 +230,6 @@ export default function StoringWindow({ userId }: StoringWindowProps) {
           has_expiration: hasExpiration,
           expiry_date: hasExpiration ? expiryDate : null,
           stock_level: stockLevel,
-          obfuscated_owner: obfuscatedOwner,
         })
         .eq('id', selectedItem.id);
 

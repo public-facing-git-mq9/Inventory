@@ -345,38 +345,12 @@ export default function CaptureWindow({ userId }: CaptureWindowProps) {
         })
       );
 
-      console.log('[CaptureWindow] All items encrypted, preparing obfuscated owners...');
+      console.log('[CaptureWindow] All items encrypted, inserting to database...');
       console.log('[CaptureWindow] Insert data count:', insertData.length);
-
-      // Generate obfuscated owner for each item BEFORE insert
-      const { obfuscateUserId } = await import('@/lib/obfuscation');
-      const timestamp = Date.now();
-      
-      // Simple obfuscation using current timestamp as seed
-      function obfuscateUserIdSimple(userId: string, timestamp: number): string {
-        const seed = timestamp;
-        let obfuscated = '';
-        for (let i = 0; i < userId.length; i++) {
-          const char = userId.charCodeAt(i);
-          const offset = (seed >> (i % 16)) & 0xFF;
-          obfuscated += String.fromCharCode(char ^ offset);
-        }
-        return btoa(obfuscated);
-      }
-
-      const obfuscatedOwner = obfuscateUserIdSimple(userId, timestamp);
-
-      // Add obfuscated_owner to all items
-      const itemsWithOwner = insertData.map(item => ({
-        ...item,
-        obfuscated_owner: obfuscatedOwner
-      }));
-
-      console.log('[CaptureWindow] Inserting to database with obfuscated owners...');
 
       const { error } = await supabase
         .from('inventory_items')
-        .insert(itemsWithOwner);
+        .insert(insertData);
 
       console.log('[CaptureWindow] Database response:', { error });
 
@@ -385,7 +359,7 @@ export default function CaptureWindow({ userId }: CaptureWindowProps) {
         throw error;
       }
 
-      console.log('[CaptureWindow] Successfully inserted items with obfuscated owners');
+      console.log('[CaptureWindow] Successfully inserted items (obfuscated_owner set by trigger)');
 
       toast({
         title: 'Success!',

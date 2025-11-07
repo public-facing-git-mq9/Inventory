@@ -130,21 +130,7 @@ Deno.serve(async (req) => {
 
     console.log(`Seeding inventory for user: ${user.id}`)
 
-    // Helper function to obfuscate user ID with timestamp
-    function obfuscateUserIdSimple(userId: string, timestamp: number): string {
-      const seed = timestamp
-      let obfuscated = ''
-      for (let i = 0; i < userId.length; i++) {
-        const char = userId.charCodeAt(i)
-        const offset = (seed >> (i % 16)) & 0xFF
-        obfuscated += String.fromCharCode(char ^ offset)
-      }
-      return btoa(obfuscated)
-    }
-
     const insertData = []
-    const timestamp = Date.now()
-    const obfuscatedOwner = obfuscateUserIdSimple(user.id, timestamp)
     
     for (const item of inventoryData) {
       const dataToEncrypt = JSON.stringify({
@@ -165,7 +151,6 @@ Deno.serve(async (req) => {
         obtained: obtained,
         crossed_out: obtained,
         batch_id: obtained ? 'unsorted' : 'uncaptured',
-        obfuscated_owner: obfuscatedOwner,
       })
     }
 

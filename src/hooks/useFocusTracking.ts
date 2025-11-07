@@ -8,24 +8,8 @@ interface FocusTrackingOptions {
 }
 
 /**
- * Obfuscate user ID using timestamp as seed
- */
-function obfuscateUserIdWithTimestamp(userId: string, timestamp: number): string {
-  const seed = timestamp;
-  let obfuscated = '';
-  
-  for (let i = 0; i < userId.length; i++) {
-    const char = userId.charCodeAt(i);
-    const offset = (seed >> (i % 16)) & 0xFF;
-    obfuscated += String.fromCharCode(char ^ offset);
-  }
-  
-  return btoa(obfuscated);
-}
-
-/**
  * Hook to track focus duration between input fields
- * Records encrypted metrics with obfuscated user ownership
+ * Records encrypted metrics with obfuscated user ownership (set by database trigger)
  */
 export function useFocusTracking({ enabled = true }: FocusTrackingOptions) {
   const sessionIdRef = useRef<string>(uuidv4());
@@ -70,10 +54,8 @@ export function useFocusTracking({ enabled = true }: FocusTrackingOptions) {
             encryptionKey
           );
 
-          // Insert metric first to get timestamp
-          const timestamp = Date.now();
+          // Insert metric (obfuscated_owner set by database trigger)
           const metricId = uuidv4();
-          const obfuscatedOwner = obfuscateUserIdWithTimestamp(userId, timestamp);
 
           await supabase.from('focus_metrics').insert({
             id: metricId,
@@ -82,7 +64,6 @@ export function useFocusTracking({ enabled = true }: FocusTrackingOptions) {
             field_1: currentFieldRef.current,
             field_2: fieldName,
             focus_duration_ms: duration,
-            obfuscated_owner: obfuscatedOwner,
           });
         } catch (error) {
           console.error('Failed to record focus metric:', error);
