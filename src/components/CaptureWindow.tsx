@@ -375,17 +375,16 @@ export default function CaptureWindow({ userId }: CaptureWindowProps) {
         {/* Pending Items List */}
         {pendingItems.length > 0 && (
           <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="font-semibold">Pending Items ({pendingItems.length})</h3>
-              <Button
-                onClick={batchSubmit}
-                disabled={submitting}
-                size="sm"
-                className="bg-success hover:bg-success/90"
-              >
-                {submitting ? 'Submitting...' : 'Batch Submit'}
-              </Button>
-            </div>
+            <h3 className="font-semibold">Pending Items ({pendingItems.length})</h3>
+            
+            <Button
+              onClick={batchSubmit}
+              disabled={submitting}
+              className="w-full bg-success hover:bg-success/90 font-semibold"
+              size="lg"
+            >
+              {submitting ? 'Submitting Batch...' : 'Submit Batch'}
+            </Button>
 
             <div className="space-y-2 max-h-64 overflow-y-auto">
               {pendingItems.map((item) => (
