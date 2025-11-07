@@ -53,17 +53,19 @@ export function generateIV(): Uint8Array {
 }
 
 /**
- * Encrypt data using AES-256-GCM
+ * Encrypt data using AES-256-GCM with double encryption (session key + password-based key)
  */
 export async function encryptData(
   data: string,
-  key: CryptoKey
-): Promise<{ encrypted: string; iv: string }> {
+  key: CryptoKey,
+  passwordKey?: CryptoKey
+): Promise<{ encrypted: string; iv: string; passwordIv?: string }> {
   const encoder = new TextEncoder();
-  const dataBuffer = encoder.encode(data);
+  let dataBuffer = encoder.encode(data);
   const iv = generateIV();
 
-  const encryptedBuffer = await crypto.subtle.encrypt(
+  // First layer: encrypt with session key
+  const firstEncryption = await crypto.subtle.encrypt(
     {
       name: ALGORITHM,
       iv: iv.buffer as ArrayBuffer
@@ -72,23 +74,56 @@ export async function encryptData(
     dataBuffer
   );
 
+  // Second layer: if password key provided, encrypt again
+  let finalEncrypted = firstEncryption;
+  let passwordIv: Uint8Array | undefined;
+
+  if (passwordKey) {
+    passwordIv = generateIV();
+    finalEncrypted = await crypto.subtle.encrypt(
+      {
+        name: ALGORITHM,
+        iv: passwordIv.buffer as ArrayBuffer
+      },
+      passwordKey,
+      firstEncryption
+    );
+  }
+
   return {
-    encrypted: arrayBufferToBase64(encryptedBuffer),
-    iv: arrayBufferToBase64(iv)
+    encrypted: arrayBufferToBase64(finalEncrypted),
+    iv: arrayBufferToBase64(iv),
+    passwordIv: passwordIv ? arrayBufferToBase64(passwordIv) : undefined
   };
 }
 
 /**
- * Decrypt data using AES-256-GCM
+ * Decrypt data using AES-256-GCM with double decryption (password-based key + session key)
  */
 export async function decryptData(
   encryptedData: string,
   iv: string,
-  key: CryptoKey
+  key: CryptoKey,
+  passwordKey?: CryptoKey,
+  passwordIv?: string
 ): Promise<string> {
-  const encryptedBuffer = base64ToArrayBuffer(encryptedData);
-  const ivBuffer = base64ToArrayBuffer(iv);
+  let encryptedBuffer = base64ToArrayBuffer(encryptedData);
 
+  // First layer: if password key provided, decrypt with it first
+  if (passwordKey && passwordIv) {
+    const passwordIvBuffer = base64ToArrayBuffer(passwordIv);
+    encryptedBuffer = await crypto.subtle.decrypt(
+      {
+        name: ALGORITHM,
+        iv: passwordIvBuffer
+      },
+      passwordKey,
+      encryptedBuffer
+    );
+  }
+
+  // Second layer: decrypt with session key
+  const ivBuffer = base64ToArrayBuffer(iv);
   const decryptedBuffer = await crypto.subtle.decrypt(
     {
       name: ALGORITHM,

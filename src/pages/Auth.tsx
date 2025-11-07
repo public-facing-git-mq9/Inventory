@@ -67,7 +67,7 @@ export default function Auth() {
             description: 'Successfully logged in.',
           });
 
-          navigate('/dashboard');
+          navigate('/capture');
         }
       } else {
         // Signup
@@ -75,7 +75,7 @@ export default function Auth() {
           email,
           password,
           options: {
-            emailRedirectTo: `${window.location.origin}/dashboard`,
+            emailRedirectTo: `${window.location.origin}/capture`,
           },
         });
 
@@ -98,7 +98,7 @@ export default function Auth() {
             description: 'Welcome to Secure Inventory.',
           });
 
-          navigate('/dashboard');
+          navigate('/capture');
         }
       }
     } catch (error: any) {

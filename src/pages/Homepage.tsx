@@ -108,7 +108,11 @@ export default function Homepage() {
             </li>
             <li className="flex items-start gap-2">
               <span className="text-success mt-1">✓</span>
-              <span>IP addresses hashed (SHA-256) - never stored in plain text</span>
+              <span>Email addresses hashed (SHA-256) - never stored in plain text</span>
+            </li>
+            <li className="flex items-start gap-2">
+              <span className="text-success mt-1">✓</span>
+              <span>No IP address collection - location data only after fraud detection</span>
             </li>
           </ul>
         </div>

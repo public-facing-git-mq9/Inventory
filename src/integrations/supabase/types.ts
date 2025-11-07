@@ -18,28 +18,25 @@ export type Database = {
         Row: {
           attempt_type: string
           created_at: string
-          email: string
+          email_hash: string
           fraud_telemetry: Json | null
           id: string
-          ip_hash: string | null
           success: boolean
         }
         Insert: {
           attempt_type: string
           created_at?: string
-          email: string
+          email_hash: string
           fraud_telemetry?: Json | null
           id?: string
-          ip_hash?: string | null
           success: boolean
         }
         Update: {
           attempt_type?: string
           created_at?: string
-          email?: string
+          email_hash?: string
           fraud_telemetry?: Json | null
           id?: string
-          ip_hash?: string | null
           success?: boolean
         }
         Relationships: []
@@ -144,19 +141,19 @@ export type Database = {
       profiles: {
         Row: {
           created_at: string
-          email: string
+          email_hash: string
           id: string
           updated_at: string
         }
         Insert: {
           created_at?: string
-          email: string
+          email_hash: string
           id: string
           updated_at?: string
         }
         Update: {
           created_at?: string
-          email?: string
+          email_hash?: string
           id?: string
           updated_at?: string
         }
