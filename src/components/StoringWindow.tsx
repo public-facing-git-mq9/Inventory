@@ -258,6 +258,30 @@ export default function StoringWindow({ userId }: StoringWindowProps) {
     return '📦';
   };
 
+  // Get expiry gradient class
+  const getExpiryGradient = (expiryDate: string | null) => {
+    if (!expiryDate) return '';
+    
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const expiry = new Date(expiryDate);
+    expiry.setHours(0, 0, 0, 0);
+    
+    const daysUntilExpiry = Math.ceil((expiry.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+    
+    // Expired
+    if (daysUntilExpiry < 0) {
+      return 'bg-gradient-to-t from-red-500/30 to-transparent';
+    }
+    
+    // Near expiry (3 days or less)
+    if (daysUntilExpiry <= 3) {
+      return 'bg-gradient-to-t from-yellow-500/30 to-transparent';
+    }
+    
+    return '';
+  };
+
   // Organize items by location
   const unsortedItems = items.filter(item => !item.location);
   const sortedByLocation = items
@@ -331,7 +355,7 @@ export default function StoringWindow({ userId }: StoringWindowProps) {
                         : 'border-border'
                     } rounded-lg cursor-pointer hover:bg-accent/5 transition-colors ${
                       selectedItem?.id === item.id ? 'ring-2 ring-primary' : ''
-                    }`}
+                    } ${getExpiryGradient(item.expiry_date)} relative overflow-hidden`}
                     onClick={() => selectItem(item)}
                   >
                     <p className="font-medium flex items-center gap-2">
