@@ -108,39 +108,69 @@ export default function CaptureWindow({ userId }: CaptureWindowProps) {
       }
 
       console.log('[CaptureWindow] Starting decryption of', data.length, 'items...');
-      const decrypted = await Promise.all(
-        (data || []).map(async (item, index) => {
-          try {
-            console.log(`[CaptureWindow] Decrypting item ${index + 1}/${data.length}`);
-            const decryptedData = await decryptData(
-              item.encrypted_data,
-              item.encryption_iv,
-              encryptionKey,
-              passwordKey || undefined,
-              item.password_iv || undefined
-            );
-            const parsed = JSON.parse(decryptedData);
+      const decryptedItems = [];
+      const failedItemIds = [];
 
-            return {
-              ...item,
-              itemName: parsed.itemName,
-              amount: parsed.amount,
-              category: parsed.category,
-            };
-          } catch (decryptError: any) {
-            console.error(`[CaptureWindow] Failed to decrypt item ${item.id}:`, decryptError);
-            throw new Error(`Decryption failed for item ${index + 1}: ${decryptError.message}`);
-          }
-        })
-      );
+      for (let i = 0; i < data.length; i++) {
+        const item = data[i];
+        try {
+          console.log(`[CaptureWindow] Decrypting item ${i + 1}/${data.length}`);
+          const decryptedData = await decryptData(
+            item.encrypted_data,
+            item.encryption_iv,
+            encryptionKey,
+            passwordKey || undefined,
+            item.password_iv || undefined
+          );
+          const parsed = JSON.parse(decryptedData);
 
-      console.log('[CaptureWindow] Successfully decrypted all items');
-      setDatabaseItems(decrypted);
+          decryptedItems.push({
+            ...item,
+            itemName: parsed.itemName,
+            amount: parsed.amount,
+            category: parsed.category,
+          });
+        } catch (decryptError: any) {
+          console.error(`[CaptureWindow] Failed to decrypt item ${item.id}:`, decryptError);
+          failedItemIds.push(item.id);
+        }
+      }
+
+      if (failedItemIds.length > 0) {
+        console.warn('[CaptureWindow] Some items could not be decrypted:', failedItemIds);
+        toast({
+          title: 'Corrupted Items Found',
+          description: `${failedItemIds.length} item(s) were encrypted with old keys and cannot be read. Delete them to continue.`,
+          variant: 'destructive',
+          action: (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={async () => {
+                await supabase
+                  .from('inventory_items')
+                  .delete()
+                  .in('id', failedItemIds);
+                toast({
+                  title: 'Corrupted Items Deleted',
+                  description: 'You can now add new items.',
+                });
+                await loadCapturedItems();
+              }}
+            >
+              Delete Them
+            </Button>
+          ),
+        });
+      }
+
+      console.log('[CaptureWindow] Successfully decrypted', decryptedItems.length, 'items');
+      setDatabaseItems(decryptedItems);
     } catch (error: any) {
       console.error('[CaptureWindow] Load error:', error);
       toast({
         title: 'Error Loading Items',
-        description: error.message || 'Failed to load captured items. You may need to log out and back in.',
+        description: error.message || 'Failed to load captured items.',
         variant: 'destructive',
       });
     } finally {

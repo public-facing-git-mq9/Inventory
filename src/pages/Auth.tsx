@@ -64,11 +64,13 @@ export default function Auth() {
 
         if (data.user) {
           // Derive encryption keys from password (double layer)
-          const salt = generateSalt();
+          // Use user ID as salt to ensure same password always generates same keys
+          const encoder = new TextEncoder();
+          const salt = encoder.encode(data.user.id + '_session');
           const encryptionKey = await deriveKeyFromPassword(password, salt);
           
           // Derive password-based key with different salt for second layer
-          const passwordSalt = generateSalt();
+          const passwordSalt = encoder.encode(data.user.id + '_password');
           const passwordKey = await deriveKeyFromPassword(password, passwordSalt);
           
           // Store both encryption keys in sessionStorage
@@ -104,11 +106,13 @@ export default function Auth() {
 
         if (data.user) {
           // Derive encryption keys from password (double layer)
-          const salt = generateSalt();
+          // Use user ID as salt to ensure same password always generates same keys
+          const encoder = new TextEncoder();
+          const salt = encoder.encode(data.user.id + '_session');
           const encryptionKey = await deriveKeyFromPassword(password, salt);
           
           // Derive password-based key with different salt for second layer
-          const passwordSalt = generateSalt();
+          const passwordSalt = encoder.encode(data.user.id + '_password');
           const passwordKey = await deriveKeyFromPassword(password, passwordSalt);
           
           // Store both encryption keys in sessionStorage
