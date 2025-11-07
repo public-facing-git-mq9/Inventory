@@ -75,6 +75,35 @@ export const authSchema = z.object({
   password: passwordSchema,
 });
 
+// Contact form schema - strict validation to prevent XSS
+export const contactSchema = z.object({
+  method: z
+    .string()
+    .trim()
+    .min(1, 'Contact method is required')
+    .max(30, 'Contact method must be less than 30 characters')
+    .regex(/^[a-zA-Z0-9\s\,\.]+$/, 'Only alphanumeric characters, spaces, commas, and periods allowed')
+    .transform(val => val.replace(/;/g, '')), // Remove semicolons
+  issue: z
+    .string()
+    .trim()
+    .min(1, 'Issue is required')
+    .max(50, 'Issue must be less than 50 characters')
+    .regex(/^[a-zA-Z0-9\s\,\.]+$/, 'Only alphanumeric characters, spaces, commas, and periods allowed')
+    .transform(val => val.replace(/;/g, '')),
+  statement: z
+    .string()
+    .trim()
+    .min(1, 'Statement is required')
+    .max(150, 'Statement must be one concise sentence (max 150 characters)')
+    .regex(/^[a-zA-Z0-9\s\,\.]+$/, 'Only alphanumeric characters, spaces, commas, and periods allowed')
+    .transform(val => val.replace(/;/g, ''))
+    .refine(val => val.split(' ').length <= 30, {
+      message: 'Statement must be concise (max 30 words)',
+    }),
+});
+
 export type CaptureItemFormData = z.infer<typeof captureItemSchema>;
 export type StoringUpdateFormData = z.infer<typeof storingUpdateSchema>;
 export type AuthFormData = z.infer<typeof authSchema>;
+export type ContactFormData = z.infer<typeof contactSchema>;
