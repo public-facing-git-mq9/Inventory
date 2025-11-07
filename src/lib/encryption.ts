@@ -190,6 +190,31 @@ export async function retrieveEncryptionKey(userId: string): Promise<CryptoKey |
  */
 export function clearEncryptionKey(userId: string): void {
   sessionStorage.removeItem(`encryption_key_${userId}`);
+  sessionStorage.removeItem(`password_key_${userId}`);
+}
+
+/**
+ * Store password-based encryption key in sessionStorage
+ */
+export function storePasswordKey(keyData: JsonWebKey, userId: string): void {
+  sessionStorage.setItem(`password_key_${userId}`, JSON.stringify(keyData));
+}
+
+/**
+ * Retrieve password-based encryption key from sessionStorage
+ */
+export async function retrievePasswordKey(userId: string): Promise<CryptoKey | null> {
+  const keyDataStr = sessionStorage.getItem(`password_key_${userId}`);
+  if (!keyDataStr) return null;
+
+  const keyData: JsonWebKey = JSON.parse(keyDataStr);
+  return crypto.subtle.importKey(
+    'jwk',
+    keyData,
+    { name: ALGORITHM, length: KEY_LENGTH },
+    true,
+    ['encrypt', 'decrypt']
+  );
 }
 
 /**

@@ -93,7 +93,9 @@ export type Database = {
           has_expiration: boolean | null
           id: string
           location_iv: string | null
+          location_password_iv: string | null
           obtained: boolean
+          password_iv: string | null
           stock_level: number | null
           updated_at: string
           user_id: string
@@ -108,7 +110,9 @@ export type Database = {
           has_expiration?: boolean | null
           id?: string
           location_iv?: string | null
+          location_password_iv?: string | null
           obtained?: boolean
+          password_iv?: string | null
           stock_level?: number | null
           updated_at?: string
           user_id: string
@@ -123,7 +127,9 @@ export type Database = {
           has_expiration?: boolean | null
           id?: string
           location_iv?: string | null
+          location_password_iv?: string | null
           obtained?: boolean
+          password_iv?: string | null
           stock_level?: number | null
           updated_at?: string
           user_id?: string

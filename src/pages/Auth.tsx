@@ -7,7 +7,7 @@ import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useToast } from '@/hooks/use-toast';
 import { authSchema } from '@/lib/validation';
-import { deriveKeyFromPassword, generateSalt, storeEncryptionKey } from '@/lib/encryption';
+import { deriveKeyFromPassword, generateSalt, storeEncryptionKey, storePasswordKey } from '@/lib/encryption';
 import { Shield, Lock, Eye, EyeOff } from 'lucide-react';
 import { useIsMobile } from '@/hooks/use-mobile';
 
@@ -53,11 +53,19 @@ export default function Auth() {
         }
 
         if (data.user) {
-          // Derive encryption key from password
+          // Derive encryption keys from password (double layer)
           const salt = generateSalt();
           const encryptionKey = await deriveKeyFromPassword(password, salt);
+          
+          // Derive password-based key with different salt for second layer
+          const passwordSalt = generateSalt();
+          const passwordKey = await deriveKeyFromPassword(password, passwordSalt);
+          
+          // Store both encryption keys in sessionStorage
           const keyData = await crypto.subtle.exportKey('jwk', encryptionKey);
+          const passwordKeyData = await crypto.subtle.exportKey('jwk', passwordKey);
           storeEncryptionKey(keyData, data.user.id);
+          storePasswordKey(passwordKeyData, data.user.id);
 
           // Record successful attempt
           await recordAuthAttempt(email, 'login', true);
@@ -85,11 +93,19 @@ export default function Auth() {
         }
 
         if (data.user) {
-          // Derive and store encryption key
+          // Derive encryption keys from password (double layer)
           const salt = generateSalt();
           const encryptionKey = await deriveKeyFromPassword(password, salt);
+          
+          // Derive password-based key with different salt for second layer
+          const passwordSalt = generateSalt();
+          const passwordKey = await deriveKeyFromPassword(password, passwordSalt);
+          
+          // Store both encryption keys in sessionStorage
           const keyData = await crypto.subtle.exportKey('jwk', encryptionKey);
+          const passwordKeyData = await crypto.subtle.exportKey('jwk', passwordKey);
           storeEncryptionKey(keyData, data.user.id);
+          storePasswordKey(passwordKeyData, data.user.id);
 
           await recordAuthAttempt(email, 'signup', true);
 

@@ -13,7 +13,7 @@ import {
 } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
 import { captureItemSchema, categories, type ItemCategory } from '@/lib/validation';
-import { encryptData, retrieveEncryptionKey } from '@/lib/encryption';
+import { encryptData, retrieveEncryptionKey, retrievePasswordKey } from '@/lib/encryption';
 import { Plus, Check, X } from 'lucide-react';
 import { useFocusTracking } from '@/hooks/useFocusTracking';
 
@@ -94,6 +94,8 @@ export default function CaptureWindow({ userId }: CaptureWindowProps) {
 
     try {
       const encryptionKey = await retrieveEncryptionKey(userId);
+      const passwordKey = await retrievePasswordKey(userId);
+      
       if (!encryptionKey) {
         throw new Error('Encryption key not found. Please log in again.');
       }
@@ -106,12 +108,18 @@ export default function CaptureWindow({ userId }: CaptureWindowProps) {
             category: item.category,
           });
 
-          const { encrypted, iv } = await encryptData(dataToEncrypt, encryptionKey);
+          // Use double encryption: session key + password key
+          const { encrypted, iv, passwordIv } = await encryptData(
+            dataToEncrypt, 
+            encryptionKey, 
+            passwordKey || undefined
+          );
 
           return {
             user_id: userId,
             encrypted_data: encrypted,
             encryption_iv: iv,
+            password_iv: passwordIv || null,
             obtained: item.crossedOut,
             crossed_out: item.crossedOut,
           };

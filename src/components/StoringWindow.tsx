@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/hooks/use-toast';
 import { locationSchema } from '@/lib/validation';
-import { decryptData, encryptData, retrieveEncryptionKey } from '@/lib/encryption';
+import { decryptData, encryptData, retrieveEncryptionKey, retrievePasswordKey } from '@/lib/encryption';
 import { Package, Calendar, AlertCircle } from 'lucide-react';
 import { useFocusTracking } from '@/hooks/useFocusTracking';
 import { format } from 'date-fns';
@@ -16,8 +16,10 @@ interface InventoryItem {
   id: string;
   encrypted_data: string;
   encryption_iv: string;
+  password_iv: string | null;
   encrypted_location: string | null;
   location_iv: string | null;
+  location_password_iv: string | null;
   has_expiration: boolean | null;
   expiry_date: string | null;
   stock_level: number | null;
@@ -55,6 +57,8 @@ export default function StoringWindow({ userId }: StoringWindowProps) {
   const loadItems = async () => {
     try {
       const encryptionKey = await retrieveEncryptionKey(userId);
+      const passwordKey = await retrievePasswordKey(userId);
+      
       if (!encryptionKey) {
         throw new Error('Encryption key not found');
       }
@@ -70,16 +74,25 @@ export default function StoringWindow({ userId }: StoringWindowProps) {
 
       const decrypted = await Promise.all(
         (data || []).map(async (item) => {
+          // Decrypt with double layer if password_iv exists
           const decryptedData = await decryptData(
             item.encrypted_data,
             item.encryption_iv,
-            encryptionKey
+            encryptionKey,
+            passwordKey || undefined,
+            item.password_iv || undefined
           );
           const parsed = JSON.parse(decryptedData);
 
           let location = undefined;
           if (item.encrypted_location && item.location_iv) {
-            location = await decryptData(item.encrypted_location, item.location_iv, encryptionKey);
+            location = await decryptData(
+              item.encrypted_location, 
+              item.location_iv, 
+              encryptionKey,
+              passwordKey || undefined,
+              item.location_password_iv || undefined
+            );
           }
 
           return {
@@ -129,17 +142,25 @@ export default function StoringWindow({ userId }: StoringWindowProps) {
 
     try {
       const encryptionKey = await retrieveEncryptionKey(userId);
+      const passwordKey = await retrievePasswordKey(userId);
+      
       if (!encryptionKey) {
         throw new Error('Encryption key not found');
       }
 
-      const { encrypted, iv } = await encryptData(location, encryptionKey);
+      // Use double encryption for location
+      const { encrypted, iv, passwordIv } = await encryptData(
+        location, 
+        encryptionKey,
+        passwordKey || undefined
+      );
 
       const { error } = await supabase
         .from('inventory_items')
         .update({
           encrypted_location: encrypted,
           location_iv: iv,
+          location_password_iv: passwordIv || null,
           has_expiration: hasExpiration,
           expiry_date: hasExpiration ? expiryDate : null,
           stock_level: stockLevel,

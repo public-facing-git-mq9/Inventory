@@ -82,16 +82,13 @@ export default function Privacy() {
                 <li>Email address (for account creation and login)</li>
                 <li>Password (hashed, never stored in plain text)</li>
                 <li>
-                  <strong>IP address hash:</strong> SHA-256 hash of your IP (not the actual IP)
-                </li>
-                <li>
                   <strong>Fraud telemetry:</strong> Only collected after 3+ failed login attempts
                   <ul className="list-circle list-inside ml-6 mt-2 space-y-1">
                     <li>Country, region, city (from IP geolocation)</li>
                     <li>Timezone</li>
                     <li>
                       <strong>Note:</strong> Your actual IP address is <strong>never</strong>{' '}
-                      stored
+                      stored or logged
                     </li>
                   </ul>
                 </li>
