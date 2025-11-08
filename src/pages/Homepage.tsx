@@ -1,7 +1,7 @@
-import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
-import { Package, Clock, ListChecks, Zap } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Package, Clock, ListChecks, Zap } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 
 export default function Homepage() {
   const navigate = useNavigate();
@@ -22,20 +22,15 @@ export default function Homepage() {
           </h1>
 
           <p className="text-xl text-muted-foreground max-w-2xl mx-auto">
-            Track what you need, where you need it, and when you need it. 
-            No complicated setup. No learning curve. Just simple inventory management.
+            Track what you need, where you need it, and when you need it. No complicated setup. No learning curve. Just
+            simple inventory management.
           </p>
 
           <div className="flex gap-4 justify-center pt-4">
-            <Button size="lg" onClick={() => navigate('/auth')} className="text-lg px-8">
-              Get Started Free
+            <Button size="lg" onClick={() => navigate("/auth")} className="text-lg px-8">
+              Start Free
             </Button>
-            <Button
-              size="lg"
-              variant="outline"
-              onClick={() => navigate('/terms')}
-              className="text-lg px-8"
-            >
+            <Button size="lg" variant="outline" onClick={() => navigate("/terms")} className="text-lg px-8">
               Learn More
             </Button>
           </div>
@@ -57,9 +52,7 @@ export default function Homepage() {
             <CardContent className="pt-6">
               <Package className="h-10 w-10 text-accent mb-4" />
               <h3 className="font-semibold text-lg mb-2">Two Simple Views</h3>
-              <p className="text-sm text-muted-foreground">
-                Capture items you need. Store items you have. That's it.
-              </p>
+              <p className="text-sm text-muted-foreground">Capture items you need. Store items you have. That's it.</p>
             </CardContent>
           </Card>
 
