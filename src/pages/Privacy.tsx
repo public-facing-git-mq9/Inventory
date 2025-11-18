@@ -1,16 +1,16 @@
-import { useState, useEffect } from 'react';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
-import { Card } from '@/components/ui/card';
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
-import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
-import { contactSchema, type ContactFormData } from '@/lib/validation';
-import { supabase } from '@/integrations/supabase/client';
-import { useToast } from '@/hooks/use-toast';
-import { FileText } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { useState, useEffect } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Card } from "@/components/ui/card";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { contactSchema, type ContactFormData } from "@/lib/validation";
+import { supabase } from "@/integrations/supabase/client";
+import { useToast } from "@/hooks/use-toast";
+import { FileText } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 
 export default function Privacy() {
   const navigate = useNavigate();
@@ -21,21 +21,25 @@ export default function Privacy() {
   const form = useForm<ContactFormData>({
     resolver: zodResolver(contactSchema),
     defaultValues: {
-      method: '',
-      issue: '',
-      statement: '',
+      method: "",
+      issue: "",
+      statement: "",
     },
   });
 
   useEffect(() => {
     const checkAuth = async () => {
-      const { data: { session } } = await supabase.auth.getSession();
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
       setIsAuthenticated(!!session);
     };
 
     checkAuth();
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
       setIsAuthenticated(!!session);
     });
 
@@ -45,39 +49,39 @@ export default function Privacy() {
   const onSubmit = async (data: ContactFormData) => {
     if (!isAuthenticated) {
       toast({
-        title: 'Authentication Required',
-        description: 'Please sign in to submit a contact request.',
-        variant: 'destructive',
+        title: "Authentication Required",
+        description: "Please sign in to submit a contact request.",
+        variant: "destructive",
       });
       return;
     }
 
     setLoading(true);
     try {
-      const { error } = await supabase.functions.invoke('submit-contact', {
+      const { error } = await supabase.functions.invoke("submit-contact", {
         body: data,
       });
 
       if (error) throw error;
 
       toast({
-        title: 'Message Sent',
-        description: 'Your contact request has been submitted successfully.',
+        title: "Message Sent",
+        description: "Your contact request has been submitted successfully.",
       });
-      
+
       form.reset();
     } catch (error: any) {
-      if (error.message?.includes('rate limit')) {
+      if (error.message?.includes("rate limit")) {
         toast({
-          title: 'Rate Limit Exceeded',
-          description: 'Please wait before submitting another request.',
-          variant: 'destructive',
+          title: "Rate Limit Exceeded",
+          description: "Please wait before submitting another request.",
+          variant: "destructive",
         });
       } else {
         toast({
-          title: 'Submission Failed',
-          description: 'Unable to submit your request. Please try again.',
-          variant: 'destructive',
+          title: "Submission Failed",
+          description: "Unable to submit your request. Please try again.",
+          variant: "destructive",
         });
       }
     } finally {
@@ -98,13 +102,14 @@ export default function Privacy() {
               <FileText className="h-8 w-8 text-primary" />
               <h1 className="text-4xl font-bold">Terms of Service</h1>
             </div>
-            <p className="text-muted-foreground">Last updated: November 7, 2025</p>
+            <p className="text-muted-foreground">Last updated: November 17, 2025</p>
           </div>
 
           <section className="space-y-4">
             <h2 className="text-2xl font-semibold">Introduction</h2>
             <p className="text-foreground leading-relaxed">
-              Welcome to our inventory management application. This service allows you to track items you need and items you have stored. By using this service, you agree to these terms.
+              Welcome to our inventory management application. This service allows you to track items you need and items
+              you have stored. By using this service, you agree to these terms.
             </p>
           </section>
 
@@ -113,28 +118,28 @@ export default function Privacy() {
             <div className="space-y-3">
               <h3 className="text-xl font-medium">Your Inventory Data</h3>
               <p className="text-foreground leading-relaxed">
-                We store the information you provide about your inventory items:
+                We store the information you provide along with the following to improve the user interface and prevent
+                and diagnose user-found bugs and ensure user-data is kept safe.These include but are not limited to:
               </p>
               <ul className="list-disc list-inside space-y-2 text-foreground ml-4">
-                <li>Item names and descriptions</li>
-                <li>Quantities and stock levels</li>
-                <li>Categories and locations</li>
-                <li>Expiration dates (if provided)</li>
-                <li>Whether items are marked as obtained or crossed out</li>
+                <li>Operating System</li>
+                <li>Browser type</li>
+                <li>Language -along with country</li>
+                <li>Visit-frequency</li>
+                <li>and more</li>
               </ul>
               <p className="text-foreground leading-relaxed">
-                Your data is stored privately and is only accessible to you when logged in.
+                Your data is stored privately and is only accessible to you when logged in. We use cookies to improve
+                user experience.
               </p>
             </div>
 
             <div className="space-y-3 mt-6">
-              <h3 className="text-xl font-medium">Account Information</h3>
-              <p className="text-foreground leading-relaxed">
-                To create and access your account, we collect:
-              </p>
+              <h3 className="text-xl font-medium">Cookies</h3>
+              <p className="text-foreground leading-relaxed">We use cookies to improve user experience.</p>
               <ul className="list-disc list-inside space-y-2 text-foreground ml-4">
-                <li>Email address</li>
-                <li>Password (stored securely, never in plain text)</li>
+                <li>Last_visit -how often a page is visited</li>
+                <li>bounce -sign in error for verification</li>
               </ul>
             </div>
 
@@ -145,8 +150,8 @@ export default function Privacy() {
               </p>
               <ul className="list-disc list-inside space-y-2 text-foreground ml-4">
                 <li>Which features you use most often</li>
-                <li>How you navigate between capture and storing views</li>
-                <li>Session duration and interaction patterns</li>
+                <li>How you navigate between views</li>
+                <li>Interaction patterns</li>
               </ul>
               <p className="text-foreground leading-relaxed">
                 This data does not include your actual inventory items or personal information.
@@ -157,18 +162,17 @@ export default function Privacy() {
           <section className="space-y-4">
             <h2 className="text-2xl font-semibold">How We Use Your Data</h2>
             <ul className="list-disc list-inside space-y-2 text-foreground ml-4">
-              <li>To provide inventory tracking functionality</li>
-              <li>To sync your data across devices</li>
+              <li>To provide improve functionality</li>
               <li>To improve the user interface and experience</li>
-              <li>To send account-related notifications (if enabled)</li>
-              <li>To prevent unauthorized access to your account</li>
+              <li>To prevent and manage unauthorized access to your account</li>
             </ul>
           </section>
 
           <section className="space-y-4">
             <h2 className="text-2xl font-semibold">Data Protection</h2>
             <p className="text-foreground leading-relaxed">
-              We take reasonable measures to protect your data from unauthorized access, loss, or misuse. Your password is hashed and your data is stored on secure servers.
+              We take reasonable measures to protect your data from unauthorized access. We use zero-knowledge
+              encryption, so not even we know what is in your cabinets.
             </p>
           </section>
 
@@ -176,13 +180,10 @@ export default function Privacy() {
             <h2 className="text-2xl font-semibold">Data Retention</h2>
             <ul className="list-disc list-inside space-y-2 text-foreground ml-4">
               <li>
-                <strong>Inventory data:</strong> Retained until you delete your account or manually delete items
+                <strong>Usage analytics:</strong> Used to improve functionality
               </li>
               <li>
-                <strong>Usage analytics:</strong> Retained for up to 12 months for service improvement
-              </li>
-              <li>
-                <strong>Account information:</strong> Retained until you request account deletion
+                <strong>Authentication information:</strong> Ensures proper protections for your page.
               </li>
             </ul>
           </section>
@@ -192,23 +193,24 @@ export default function Privacy() {
             <p className="text-foreground leading-relaxed">You have the right to:</p>
             <ul className="list-disc list-inside space-y-2 text-foreground ml-4">
               <li>Access your data at any time through the application</li>
-              <li>Delete individual items or your entire inventory</li>
               <li>Request complete account deletion (contact support)</li>
-              <li>Export your data (contact support)</li>
             </ul>
           </section>
 
           <section className="space-y-4">
             <h2 className="text-2xl font-semibold">Third-Party Services</h2>
             <p className="text-foreground leading-relaxed">
-              This application uses cloud hosting services to store your data and authentication services to manage your account. We do not sell or share your personal data with third parties for marketing purposes.
+              This application uses cloud hosting services to store your data and authentication services to manage your
+              account. We do not sell or share your personal data with third parties for marketing purposes.
             </p>
           </section>
 
           <section className="space-y-4">
             <h2 className="text-2xl font-semibold">Changes to These Terms</h2>
             <p className="text-foreground leading-relaxed">
-              We may update these terms from time to time. Significant changes will be communicated through the application or via email. Continued use of the service after changes constitutes acceptance of the updated terms.
+              We may update these terms from time to time. Significant changes will be communicated through the
+              application or via email. Continued use of the service after changes constitutes acceptance of the updated
+              terms.
             </p>
           </section>
 
@@ -277,7 +279,7 @@ export default function Privacy() {
                         <FormMessage />
                         {isAuthenticated && (
                           <p className="text-xs text-muted-foreground">
-                            {field.value.split(' ').filter(w => w).length} / 30 words
+                            {field.value.split(" ").filter((w) => w).length} / 30 words
                           </p>
                         )}
                       </FormItem>
@@ -286,21 +288,15 @@ export default function Privacy() {
 
                   {!isAuthenticated && (
                     <div className="text-center py-4">
-                      <p className="text-sm text-muted-foreground mb-4">
-                        Sign in to submit a contact request
-                      </p>
-                      <Button onClick={() => navigate('/auth')} variant="outline">
+                      <p className="text-sm text-muted-foreground mb-4">Sign in to submit a contact request</p>
+                      <Button onClick={() => navigate("/auth")} variant="outline">
                         Sign In
                       </Button>
                     </div>
                   )}
 
-                  <Button 
-                    type="submit" 
-                    disabled={loading || !isAuthenticated} 
-                    className="w-full"
-                  >
-                    {loading ? 'Submitting...' : 'Submit Contact Request'}
+                  <Button type="submit" disabled={loading || !isAuthenticated} className="w-full">
+                    {loading ? "Submitting..." : "Submit Contact Request"}
                   </Button>
                 </form>
               </Form>
@@ -308,10 +304,10 @@ export default function Privacy() {
           </section>
 
           <div className="pt-8 border-t border-border">
-            <Button onClick={() => navigate('/auth')} className="mr-4">
+            <Button onClick={() => navigate("/auth")} className="mr-4">
               Get Started
             </Button>
-            <Button variant="outline" onClick={() => navigate('/')}>
+            <Button variant="outline" onClick={() => navigate("/")}>
               Back to Home
             </Button>
           </div>
