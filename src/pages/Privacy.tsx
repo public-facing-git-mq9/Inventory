@@ -119,7 +119,7 @@ export default function Privacy() {
               <h3 className="text-xl font-medium">Your Inventory Data</h3>
               <p className="text-foreground leading-relaxed">
                 We store the information you provide along with the following to improve the user interface and prevent
-                and diagnose user-found bugs and ensure user-data is kept safe.These include but are not limited to:
+                and diagnose user-found bugs and ensure user-data is kept safe. These include but are not limited to:
               </p>
               <ul className="list-disc list-inside space-y-2 text-foreground ml-4">
                 <li>Operating System</li>
