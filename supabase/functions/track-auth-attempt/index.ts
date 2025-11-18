@@ -12,7 +12,7 @@ serve(async (req) => {
   }
 
   try {
-    const { email, attemptType, success, sessionId, deviceFingerprint } = await req.json();
+    const { email, attemptType, success, sessionId, trackingId, deviceFingerprint } = await req.json();
     
     // Only log failed attempts
     if (success === true) {
@@ -83,7 +83,7 @@ serve(async (req) => {
     const { data: rateLimitCheck } = await supabase
       .from('auth_attempts')
       .select('created_at')
-      .eq('fraud_telemetry->>ip_hash', hashedIp)
+      .eq('user_info->>ip_hash', hashedIp)
       .gte('created_at', new Date(Date.now() - 3600000).toISOString())
       .limit(10);
 
@@ -97,7 +97,7 @@ serve(async (req) => {
     // Check recent failures for this email AND session
     const { data: recentAttempts } = await supabase
       .from('auth_attempts')
-      .select('success, session_id')
+      .select('success, session_id, created_at, user_info')
       .eq('email', hashedEmail)
       .gte('created_at', new Date(Date.now() - 3600000).toISOString()) // Last hour
       .order('created_at', { ascending: false })
@@ -110,98 +110,102 @@ serve(async (req) => {
       (a) => !a.success && a.session_id === sessionId
     ).length || 0;
 
-    let fraudTelemetry: any = null;
+    // Check for multiple sessions from same tracking cookie within 45 seconds
+    const { data: trackingIdAttempts } = await supabase
+      .from('auth_attempts')
+      .select('created_at, session_id, user_info')
+      .eq('user_info->>tracking_id', trackingId)
+      .gte('created_at', new Date(Date.now() - 45000).toISOString()) // Last 45 seconds
+      .order('created_at', { ascending: false });
+
+    // Count unique sessions from this tracking ID in last 45 seconds
+    const uniqueSessions = new Set(trackingIdAttempts?.map(a => a.session_id) || []);
+    const multipleSessionsDetected = uniqueSessions.size > 1;
+
+    let userInfo: any = null;
     let behavioralAnalysis = null;
     let shouldLogAttempt = false;
 
-    // TRIGGER FRAUD TELEMETRY: After 2+ failed attempts from same session
-    // This implements the requirement to trigger on >2 sign-in attempts
-    if (sameSessionFailures >= 2) {
+    // TRIGGER USER INFO COLLECTION: After 2+ failed attempts from same session OR multiple sessions from same cookie
+    // This implements the requirement to trigger on >2 sign-in attempts or multiple sessions within 45 seconds
+    if (sameSessionFailures >= 2 || multipleSessionsDetected) {
+      // Always capture MDN device fingerprint data first
+      userInfo = {
+        user_agent: req.headers.get('user-agent') || 'Unknown',
+        ip_hash: hashedIp,
+        session_failures: sameSessionFailures,
+        total_recent_failures: recentFailures,
+        tracking_id: trackingId,
+        multiple_sessions_detected: multipleSessionsDetected,
+        unique_sessions_count: uniqueSessions.size,
+        device_fingerprint: deviceFingerprint || {},
+        timestamp: new Date().toISOString(),
+      };
+      
+      // Try to fetch geolocation data from ipapi (non-blocking)
       try {
-        const userAgent = req.headers.get('user-agent') || 'Unknown';
-        
-        // Fetch geolocation data from ipapi
         const ipResponse = await fetch('https://ipapi.co/json/');
         const ipData = await ipResponse.json();
         
-        // Comprehensive device fingerprinting data
-        fraudTelemetry = {
-          user_agent: userAgent,
-          ip_address: ipData.ip,
-          ip_hash: hashedIp,
-          country: ipData.country_name,
-          country_code: ipData.country_code,
-          region: ipData.region,
-          city: ipData.city,
-          postal: ipData.postal,
-          latitude: ipData.latitude,
-          longitude: ipData.longitude,
-          timezone: ipData.timezone,
-          org: ipData.org,
-          asn: ipData.asn,
-          session_failures: sameSessionFailures,
-          total_recent_failures: recentFailures,
-          // Device fingerprint from navigator API
-          device_fingerprint: deviceFingerprint || {},
-          timestamp: new Date().toISOString(),
-        };
+        // Add geolocation data if available
+        userInfo.ip_address = ipData.ip;
+        userInfo.country = ipData.country_name;
+        userInfo.country_code = ipData.country_code;
+        userInfo.region = ipData.region;
+        userInfo.city = ipData.city;
+        userInfo.postal = ipData.postal;
+        userInfo.latitude = ipData.latitude;
+        userInfo.longitude = ipData.longitude;
+        userInfo.timezone = ipData.timezone;
+        userInfo.org = ipData.org;
+        userInfo.asn = ipData.asn;
+      } catch (geoError) {
+        console.log('Geolocation API unavailable, continuing with MDN data only');
+        userInfo.geolocation_unavailable = true;
+      }
 
-        // Run behavioral analysis if we have geolocation data
-        try {
-          const analysisResponse = await fetch(
-            `${Deno.env.get('SUPABASE_URL')}/functions/v1/analyze-behavior`,
-            {
-              method: 'POST',
-              headers: {
-                'Authorization': `Bearer ${Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')}`,
-                'Content-Type': 'application/json',
-              },
-              body: JSON.stringify({ sessionId }),
-            }
-          );
-
-          if (analysisResponse.ok) {
-            behavioralAnalysis = await analysisResponse.json();
-            fraudTelemetry.behavioral_analysis = behavioralAnalysis;
-            
-            // Log if risk score is 50+ (rejects null hypothesis at 85% confidence)
-            // OR if there are 3+ failed attempts (automatic trigger)
-            if (behavioralAnalysis.riskScore >= 50 || sameSessionFailures >= 3) {
-              shouldLogAttempt = true;
-            }
+      // Run behavioral analysis
+      try {
+        const analysisResponse = await fetch(
+          `${Deno.env.get('SUPABASE_URL')}/functions/v1/analyze-behavior`,
+          {
+            method: 'POST',
+            headers: {
+              'Authorization': `Bearer ${Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ sessionId }),
           }
-        } catch (analysisError) {
-          console.error('Behavioral analysis failed:', analysisError);
+        );
+
+        if (analysisResponse.ok) {
+          behavioralAnalysis = await analysisResponse.json();
+          userInfo.behavioral_analysis = behavioralAnalysis;
+          
+          // Log if risk score is 50+ (rejects null hypothesis at 85% confidence)
+          // OR if there are 3+ failed attempts (automatic trigger)
+          // OR if multiple sessions detected from same tracking cookie
+          if (behavioralAnalysis.riskScore >= 50 || sameSessionFailures >= 3 || multipleSessionsDetected) {
+            shouldLogAttempt = true;
+          }
         }
-      } catch (error) {
-        console.error('Failed to collect geolocation telemetry:', error);
-        // Fallback to basic user-agent if geolocation fails
-        const userAgent = req.headers.get('user-agent') || 'Unknown';
-        fraudTelemetry = {
-          user_agent: userAgent,
-          ip_hash: hashedIp,
-          session_failures: sameSessionFailures,
-          total_recent_failures: recentFailures,
-          device_fingerprint: deviceFingerprint || {},
-          geolocation_error: error instanceof Error ? error.message : 'Unknown error',
-          timestamp: new Date().toISOString(),
-        };
-        
-        // Still trigger behavioral analysis on failure
-        if (sameSessionFailures >= 3) {
+      } catch (analysisError) {
+        console.error('Behavioral analysis failed:', analysisError);
+        // Still trigger if multiple sessions or 3+ failures
+        if (sameSessionFailures >= 3 || multipleSessionsDetected) {
           shouldLogAttempt = true;
         }
       }
     }
 
-    // Only record high-risk attempts (score >= 70)
+    // Record high-risk attempts
     if (shouldLogAttempt) {
       await supabase.from('auth_attempts').insert({
         email: hashedEmail,
         attempt_type: attemptType,
         success: false,
         session_id: sessionId,
-        fraud_telemetry: fraudTelemetry,
+        user_info: userInfo,
       });
     }
 
