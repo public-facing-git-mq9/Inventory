@@ -137,7 +137,7 @@ export default function Auth() {
 
           toast({
             title: "Account created!",
-            description: "Welcome to Secure Inventory.",
+            description: "Welcome to Your Inventory.",
           });
 
           navigate("/capture");
