@@ -27,6 +27,25 @@ export default function Auth() {
     sessionStorage.getItem('auth_session_id') || crypto.randomUUID()
   );
   
+  // Get or create tracking cookie ID
+  const getTrackingId = () => {
+    const cookieName = 'auth_tracking_id';
+    const cookies = document.cookie.split(';');
+    const trackingCookie = cookies.find(c => c.trim().startsWith(`${cookieName}=`));
+    
+    if (trackingCookie) {
+      return trackingCookie.split('=')[1];
+    }
+    
+    // Create new tracking ID
+    const newTrackingId = crypto.randomUUID();
+    // Set cookie for 1 year
+    document.cookie = `${cookieName}=${newTrackingId}; max-age=31536000; path=/; secure; samesite=strict`;
+    return newTrackingId;
+  };
+  
+  const trackingIdRef = useRef<string>(getTrackingId());
+  
   useEffect(() => {
     // Store session ID in sessionStorage
     sessionStorage.setItem('auth_session_id', sessionIdRef.current);
@@ -271,6 +290,7 @@ export default function Auth() {
           attemptType: type, 
           success,
           sessionId: sessionIdRef.current,
+          trackingId: trackingIdRef.current,
           deviceFingerprint,
         },
       });

@@ -19,28 +19,28 @@ export type Database = {
           attempt_type: string
           created_at: string
           email: string
-          fraud_telemetry: Json | null
           id: string
           session_id: string | null
           success: boolean
+          user_info: Json | null
         }
         Insert: {
           attempt_type: string
           created_at?: string
           email: string
-          fraud_telemetry?: Json | null
           id?: string
           session_id?: string | null
           success: boolean
+          user_info?: Json | null
         }
         Update: {
           attempt_type?: string
           created_at?: string
           email?: string
-          fraud_telemetry?: Json | null
           id?: string
           session_id?: string | null
           success?: boolean
+          user_info?: Json | null
         }
         Relationships: []
       }
