@@ -162,7 +162,7 @@ export default function Privacy() {
           <section className="space-y-4">
             <h2 className="text-2xl font-semibold">How We Use Your Data</h2>
             <ul className="list-disc list-inside space-y-2 text-foreground ml-4">
-              <li>To provide improve functionality</li>
+              <li>To provide and improve functionality</li>
               <li>To improve the user interface and experience</li>
               <li>To prevent and manage unauthorized access to your account</li>
             </ul>
