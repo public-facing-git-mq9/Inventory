@@ -137,17 +137,141 @@ export default function Auth() {
     }
   };
 
+  const collectDeviceFingerprint = () => {
+    // Comprehensive MDN Navigator API calls for digital forensics
+    const nav = navigator as any;
+    
+    return {
+      // Core navigator properties
+      userAgent: nav.userAgent,
+      language: nav.language,
+      languages: nav.languages,
+      platform: nav.platform,
+      hardwareConcurrency: nav.hardwareConcurrency,
+      deviceMemory: nav.deviceMemory,
+      maxTouchPoints: nav.maxTouchPoints,
+      
+      // Screen properties
+      screenWidth: screen.width,
+      screenHeight: screen.height,
+      screenColorDepth: screen.colorDepth,
+      screenPixelDepth: screen.pixelDepth,
+      availWidth: screen.availWidth,
+      availHeight: screen.availHeight,
+      
+      // Window properties
+      innerWidth: window.innerWidth,
+      innerHeight: window.innerHeight,
+      outerWidth: window.outerWidth,
+      outerHeight: window.outerHeight,
+      devicePixelRatio: window.devicePixelRatio,
+      
+      // Timezone and locale
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      timezoneOffset: new Date().getTimezoneOffset(),
+      
+      // Browser capabilities
+      cookieEnabled: nav.cookieEnabled,
+      doNotTrack: nav.doNotTrack,
+      onLine: nav.onLine,
+      
+      // Connection info
+      connection: nav.connection ? {
+        effectiveType: nav.connection.effectiveType,
+        downlink: nav.connection.downlink,
+        rtt: nav.connection.rtt,
+        saveData: nav.connection.saveData,
+      } : null,
+      
+      // Battery info (if available)
+      getBattery: nav.getBattery ? 'available' : 'unavailable',
+      
+      // Media devices
+      mediaDevices: nav.mediaDevices ? 'available' : 'unavailable',
+      
+      // WebGL fingerprinting
+      webglVendor: (() => {
+        try {
+          const canvas = document.createElement('canvas');
+          const gl = canvas.getContext('webgl') || canvas.getContext('experimental-webgl');
+          if (gl && 'getParameter' in gl) {
+            const debugInfo = (gl as any).getExtension('WEBGL_debug_renderer_info');
+            return debugInfo ? (gl as any).getParameter(debugInfo.UNMASKED_VENDOR_WEBGL) : 'unknown';
+          }
+        } catch (e) {}
+        return 'unavailable';
+      })(),
+      
+      webglRenderer: (() => {
+        try {
+          const canvas = document.createElement('canvas');
+          const gl = canvas.getContext('webgl') || canvas.getContext('experimental-webgl');
+          if (gl && 'getParameter' in gl) {
+            const debugInfo = (gl as any).getExtension('WEBGL_debug_renderer_info');
+            return debugInfo ? (gl as any).getParameter(debugInfo.UNMASKED_RENDERER_WEBGL) : 'unknown';
+          }
+        } catch (e) {}
+        return 'unavailable';
+      })(),
+      
+      // Canvas fingerprinting
+      canvasFingerprint: (() => {
+        try {
+          const canvas = document.createElement('canvas');
+          const ctx = canvas.getContext('2d');
+          if (ctx) {
+            ctx.textBaseline = 'top';
+            ctx.font = '14px Arial';
+            ctx.textBaseline = 'alphabetic';
+            ctx.fillStyle = '#f60';
+            ctx.fillRect(125, 1, 62, 20);
+            ctx.fillStyle = '#069';
+            ctx.fillText('Device Fingerprint', 2, 15);
+            ctx.fillStyle = 'rgba(102, 204, 0, 0.7)';
+            ctx.fillText('Device Fingerprint', 4, 17);
+            return canvas.toDataURL().slice(-50); // Last 50 chars for privacy
+          }
+        } catch (e) {}
+        return 'unavailable';
+      })(),
+      
+      // Permissions
+      permissions: nav.permissions ? 'available' : 'unavailable',
+      
+      // Storage
+      storageEstimate: nav.storage?.estimate ? 'available' : 'unavailable',
+      
+      // Additional properties
+      vendor: nav.vendor,
+      vendorSub: nav.vendorSub,
+      productSub: nav.productSub,
+      appCodeName: nav.appCodeName,
+      appName: nav.appName,
+      appVersion: nav.appVersion,
+      
+      // Plugins (limited info for privacy)
+      pluginsLength: nav.plugins?.length || 0,
+      mimeTypesLength: nav.mimeTypes?.length || 0,
+      
+      // Timestamp
+      collectedAt: new Date().toISOString(),
+    };
+  };
+
   const recordAuthAttempt = async (email: string, type: string, success: boolean) => {
     // Only record failed attempts
     if (success) return;
     
     try {
+      const deviceFingerprint = collectDeviceFingerprint();
+      
       await supabase.functions.invoke('track-auth-attempt', {
         body: { 
           email, 
           attemptType: type, 
           success,
-          sessionId: sessionIdRef.current 
+          sessionId: sessionIdRef.current,
+          deviceFingerprint,
         },
       });
     } catch (error) {

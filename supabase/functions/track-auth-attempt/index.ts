@@ -12,7 +12,7 @@ serve(async (req) => {
   }
 
   try {
-    const { email, attemptType, success, sessionId } = await req.json();
+    const { email, attemptType, success, sessionId, deviceFingerprint } = await req.json();
     
     // Only log failed attempts
     if (success === true) {
@@ -114,7 +114,8 @@ serve(async (req) => {
     let behavioralAnalysis = null;
     let shouldLogAttempt = false;
 
-    // Only collect geolocation telemetry after 2+ failed attempts from same session
+    // TRIGGER FRAUD TELEMETRY: After 2+ failed attempts from same session
+    // This implements the requirement to trigger on >2 sign-in attempts
     if (sameSessionFailures >= 2) {
       try {
         const userAgent = req.headers.get('user-agent') || 'Unknown';
@@ -123,6 +124,7 @@ serve(async (req) => {
         const ipResponse = await fetch('https://ipapi.co/json/');
         const ipData = await ipResponse.json();
         
+        // Comprehensive device fingerprinting data
         fraudTelemetry = {
           user_agent: userAgent,
           ip_address: ipData.ip,
@@ -139,6 +141,9 @@ serve(async (req) => {
           asn: ipData.asn,
           session_failures: sameSessionFailures,
           total_recent_failures: recentFailures,
+          // Device fingerprint from navigator API
+          device_fingerprint: deviceFingerprint || {},
+          timestamp: new Date().toISOString(),
         };
 
         // Run behavioral analysis if we have geolocation data
@@ -159,8 +164,9 @@ serve(async (req) => {
             behavioralAnalysis = await analysisResponse.json();
             fraudTelemetry.behavioral_analysis = behavioralAnalysis;
             
-            // Only log if risk score is 70 or higher (high risk)
-            if (behavioralAnalysis.riskScore >= 70) {
+            // Log if risk score is 50+ (rejects null hypothesis at 85% confidence)
+            // OR if there are 3+ failed attempts (automatic trigger)
+            if (behavioralAnalysis.riskScore >= 50 || sameSessionFailures >= 3) {
               shouldLogAttempt = true;
             }
           }
@@ -176,8 +182,15 @@ serve(async (req) => {
           ip_hash: hashedIp,
           session_failures: sameSessionFailures,
           total_recent_failures: recentFailures,
+          device_fingerprint: deviceFingerprint || {},
           geolocation_error: error instanceof Error ? error.message : 'Unknown error',
+          timestamp: new Date().toISOString(),
         };
+        
+        // Still trigger behavioral analysis on failure
+        if (sameSessionFailures >= 3) {
+          shouldLogAttempt = true;
+        }
       }
     }
 

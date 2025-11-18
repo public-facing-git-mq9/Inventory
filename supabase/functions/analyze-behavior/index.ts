@@ -154,11 +154,35 @@ serve(async (req) => {
       reason: 'Normal behavior',
     };
 
-    if (sessionMetrics && sessionMetrics.length > 0) {
-      // Calculate z-scores for session metrics against population baseline
-      const sessionDurations = sessionMetrics.map(m => m.focus_duration_ms);
-      const sessionMean = sessionDurations.reduce((a, b) => a + b, 0) / sessionDurations.length;
-      const zScore = Math.abs((sessionMean - Number(baseline.mean_focus_duration)) / Number(baseline.std_dev_focus_duration));
+    if (sessionMetrics && sessionMetrics.length >= 10) {
+      // BOOTSTRAP SAMPLING: Create 40 bootstrap samples with 10 random events each
+      const bootstrapSamples: number[][] = [];
+      const NUM_BOOTSTRAP_SAMPLES = 40;
+      const BOOTSTRAP_SAMPLE_SIZE = 10;
+      
+      for (let i = 0; i < NUM_BOOTSTRAP_SAMPLES; i++) {
+        const sample: number[] = [];
+        for (let j = 0; j < BOOTSTRAP_SAMPLE_SIZE; j++) {
+          const randomIndex = Math.floor(Math.random() * sessionMetrics.length);
+          sample.push(sessionMetrics[randomIndex].focus_duration_ms);
+        }
+        bootstrapSamples.push(sample);
+      }
+
+      // Calculate bootstrap means for normalized distribution
+      const bootstrapMeans = bootstrapSamples.map(sample => 
+        sample.reduce((a, b) => a + b, 0) / sample.length
+      );
+
+      // Calculate normalized statistics from bootstrap samples
+      const bootstrapMean = bootstrapMeans.reduce((a, b) => a + b, 0) / bootstrapMeans.length;
+      const bootstrapVariance = bootstrapMeans.reduce((sum, val) => 
+        sum + Math.pow(val - bootstrapMean, 2), 0
+      ) / bootstrapMeans.length;
+      const bootstrapStdDev = Math.sqrt(bootstrapVariance);
+
+      // Calculate z-score using bootstrap normalized data
+      const zScore = Math.abs((bootstrapMean - Number(baseline.mean_focus_duration)) / Number(baseline.std_dev_focus_duration));
 
       // Analyze session transition patterns
       const sessionTransitions: Record<string, number> = {};
@@ -167,20 +191,34 @@ serve(async (req) => {
         sessionTransitions[transition] = (sessionTransitions[transition] || 0) + 1;
       }
 
-      // Calculate anomaly score (0-100)
+      // Calculate anomaly score with null hypothesis testing
+      // Null hypothesis: User is legitimate (regular behavior)
+      // Confidence interval: 85% (z-critical ≈ 1.44 for one-tailed test)
+      const CONFIDENCE_LEVEL = 0.85;
+      const Z_CRITICAL = 1.44; // For 85% confidence interval
+      
       let anomalyScore = 0;
 
-      // Z-score component (weight: 40%)
-      // Z-score > 3 is highly suspicious (99.7% of data is within 3 std devs)
-      if (zScore > 3) {
-        anomalyScore += 40;
-      } else if (zScore > 2) {
-        anomalyScore += 25;
-      } else if (zScore > 1.5) {
+      // Z-score component with 85% confidence interval (weight: 40%)
+      // If z-score > 1.44, we reject null hypothesis at 85% confidence
+      if (zScore > 2.5) {
+        anomalyScore += 40; // Extremely significant
+      } else if (zScore > Z_CRITICAL) {
+        anomalyScore += 30; // Significant - rejects null hypothesis
+      } else if (zScore > 1.0) {
+        anomalyScore += 15; // Borderline suspicious
+      }
+
+      // Bootstrap variance test (weight: 20%)
+      // High variance indicates inconsistent, potentially automated behavior
+      const coefficientOfVariation = bootstrapStdDev / bootstrapMean;
+      if (coefficientOfVariation > 0.5) {
+        anomalyScore += 20;
+      } else if (coefficientOfVariation > 0.3) {
         anomalyScore += 10;
       }
 
-      // Pattern matching component (weight: 40%)
+      // Pattern matching component (weight: 30%)
       const baselineTransitions = baseline.field_transition_patterns as Record<string, number>;
       const commonTransitions = Object.keys(baselineTransitions)
         .sort((a, b) => baselineTransitions[b] - baselineTransitions[a])
@@ -193,25 +231,25 @@ serve(async (req) => {
         : 0;
 
       if (patternMatchRate < 0.3) {
-        anomalyScore += 40;
+        anomalyScore += 30;
       } else if (patternMatchRate < 0.5) {
-        anomalyScore += 25;
+        anomalyScore += 20;
       } else if (patternMatchRate < 0.7) {
         anomalyScore += 10;
       }
 
-      // Speed component (weight: 20%)
+      // Speed component (weight: 10%)
       // Unrealistically fast (< 100ms avg) or slow (> 30s avg)
-      if (sessionMean < 100 || sessionMean > 30000) {
-        anomalyScore += 20;
-      } else if (sessionMean < 500 || sessionMean > 20000) {
+      if (bootstrapMean < 100 || bootstrapMean > 30000) {
         anomalyScore += 10;
+      } else if (bootstrapMean < 500 || bootstrapMean > 20000) {
+        anomalyScore += 5;
       }
 
-      // Calculate confidence based on baseline sample size
-      const confidence = Math.min(95, (baseline.sample_size / 100) * 95);
+      // Calculate confidence based on bootstrap samples and baseline
+      const confidence = Math.min(95, (baseline.sample_size / 100) * 85);
 
-      // Threshold: 50+ = suspicious (targets >80% accuracy)
+      // Threshold: 50+ = suspicious (rejects null hypothesis)
       const isLegitimate = anomalyScore < 50;
       const riskScore = Math.min(100, anomalyScore);
 
@@ -220,8 +258,8 @@ serve(async (req) => {
         riskScore,
         confidence,
         reason: isLegitimate
-          ? `Normal behavior (z-score: ${zScore.toFixed(2)}, pattern match: ${(patternMatchRate * 100).toFixed(0)}%)`
-          : `Anomalous behavior detected (z-score: ${zScore.toFixed(2)}, pattern match: ${(patternMatchRate * 100).toFixed(0)}%, avg timing: ${sessionMean.toFixed(0)}ms)`,
+          ? `Normal behavior (z-score: ${zScore.toFixed(2)}, pattern match: ${(patternMatchRate * 100).toFixed(0)}%, bootstrap CV: ${coefficientOfVariation.toFixed(2)})`
+          : `Anomalous behavior detected (z-score: ${zScore.toFixed(2)}, pattern match: ${(patternMatchRate * 100).toFixed(0)}%, bootstrap mean: ${bootstrapMean.toFixed(0)}ms, CV: ${coefficientOfVariation.toFixed(2)})`,
       };
     }
 
