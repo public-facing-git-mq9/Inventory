@@ -149,8 +149,8 @@ export default function Privacy() {
                 To improve the application, we collect anonymous usage data:
               </p>
               <ul className="list-disc list-inside space-y-2 text-foreground ml-4">
-                <li>Which features you use most often</li>
-                <li>How you navigate between views</li>
+                <li>Which features are used most often</li>
+                <li>How users navigate between views</li>
                 <li>Interaction patterns</li>
               </ul>
               <p className="text-foreground leading-relaxed">
