@@ -183,7 +183,7 @@ export default function Privacy() {
                 <strong>Usage analytics:</strong> Used to improve functionality
               </li>
               <li>
-                <strong>Authentication information:</strong> Ensures proper protections for your page.
+                <strong>Authentication information:</strong> Ensures proper protections for user-data.
               </li>
             </ul>
           </section>
