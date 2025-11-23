@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useToast } from '@/hooks/use-toast';
 import { locationSchema } from '@/lib/validation';
 import { decryptData, encryptData, retrieveEncryptionKey, retrievePasswordKey } from '@/lib/encryption';
-import { Package, Calendar, AlertCircle, Search, X } from 'lucide-react';
+import { Package, Calendar, AlertCircle, Search, X, Trash2 } from 'lucide-react';
 import { useFocusTracking } from '@/hooks/useFocusTracking';
 import { format } from 'date-fns';
 import { getOrCreateUnsortedBatch } from '@/lib/batchManager';
@@ -46,6 +46,7 @@ export default function StoringWindow({ userId }: StoringWindowProps) {
   const [stockLevel, setStockLevel] = useState<0 | 1>(1);
   const [loading, setLoading] = useState(true);
   const [updating, setUpdating] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [selectedLocation, setSelectedLocation] = useState<string>('Unsorted');
   const [searchQuery, setSearchQuery] = useState('');
   const { toast } = useToast();
@@ -260,6 +261,37 @@ export default function StoringWindow({ userId }: StoringWindowProps) {
       });
     } finally {
       setUpdating(false);
+    }
+  };
+
+  const deleteItem = async () => {
+    if (!selectedItem) return;
+
+    setDeleting(true);
+
+    try {
+      const { error } = await supabase
+        .from('inventory_items')
+        .delete()
+        .eq('id', selectedItem.id);
+
+      if (error) throw error;
+
+      toast({
+        title: 'Deleted',
+        description: 'Item removed from storage',
+      });
+
+      setSelectedItem(null);
+      loadItems();
+    } catch (error: any) {
+      toast({
+        title: 'Delete Error',
+        description: error.message,
+        variant: 'destructive',
+      });
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -530,9 +562,20 @@ export default function StoringWindow({ userId }: StoringWindowProps) {
                   </div>
                 </div>
 
-                <Button onClick={updateItem} disabled={updating} className="w-full">
-                  {updating ? 'Updating...' : 'Update Storage Info'}
-                </Button>
+                <div className="flex gap-2">
+                  <Button onClick={updateItem} disabled={updating || deleting} className="flex-1">
+                    {updating ? 'Updating...' : 'Update Storage Info'}
+                  </Button>
+                  <Button 
+                    onClick={deleteItem} 
+                    disabled={updating || deleting} 
+                    variant="destructive"
+                    className="flex items-center gap-2"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                    {deleting ? 'Deleting...' : 'Delete'}
+                  </Button>
+                </div>
               </>
             ) : (
               <div className="flex flex-col items-center justify-center h-full text-center p-6">
